@@ -15,7 +15,7 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | DEL-CD-003 | `@@APP@@.sdk.audit.record_deploy`, which every platform deploy calls (step 8), does not exist | The audit module exists |
 | SYS-DEP-002 | Core does not refuse to install an app outside its `core_sdk_version` range | The install check exists |
 | SYS-ACC-002, SYS-ACC-006 | The portal page does not redirect guests from protected paths; no request guard for Website Users | The page controller and the request guard exist |
-| CT-BOOT-001, 003, 004, FE-CACHE-004 | Boot data has only `csrf_token` and `lang`: no `portal_boot` hook, `build_id`, `X-Build-Id` header or reload prompt | The boot sdk module and the client exist |
+| CT-BOOT-001, 003, 004, FE-CACHE-004 | Boot data has only `csrf_token`, `lang` and `session`: no `available_languages`, `parties`, `capabilities`, `settings`, `portal_boot` hook, `build_id`, `X-Build-Id` header or reload prompt | The boot sdk module and the client exist |
 | CT-REG-001, 002 | No app-list method; the launcher view is blank | The launcher is built |
 | FE-SHELL-002, 003, 004 | The guard checks the session only (no roles or party types); the login view is blank, so no destination to validate; errors are not reported with `trace_id` | The auth views, the client and the app routes exist |
 | FE-CLI-001…005, FE-CACHE-005 | `shared/frappe` has only `session.ts`: no client, call, resource, realtime, errors, permissions; no `ConnectionBanner` | The first API call |

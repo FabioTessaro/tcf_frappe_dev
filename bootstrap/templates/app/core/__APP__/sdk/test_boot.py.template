@@ -1,0 +1,30 @@
+"""Boot data per kind of user (CT-BOOT-001, CT-BOOT-002)."""
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.sdk.boot import boot
+
+
+class TestBoot(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        # Tests run without a web session, which the CSRF token is stored in.
+        patcher = patch("frappe.sessions.get_csrf_token", return_value="token")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_ct_boot_002_guests_get_no_session(self) -> None:
+        with self.set_user("Guest"):
+            data = boot()
+        self.assertEqual(set(data), {"csrf_token", "lang"})
+
+    def test_ct_boot_001_logged_in_users_get_their_session(self) -> None:
+        with self.set_user("Administrator"):
+            session = boot()["session"]
+        self.assertEqual(session["user"], "Administrator")
+        self.assertEqual(session["user_type"], "System User")
+        full_name = frappe.db.get_value("User", "Administrator", "full_name")
+        self.assertEqual(session["full_name"], full_name)
+        self.assertIn("System Manager", session["roles"])

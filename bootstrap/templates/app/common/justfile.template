@@ -191,7 +191,7 @@ ci:
       chown -R frappe:frappe "{{ root }}"
       exec runuser -u frappe -- env HOME=/home/frappe just ci
     fi
-    just setup lint check-config typecheck check-generated api-diff test-unit test-backend scan
+    just setup lint check-config typecheck check-generated api-diff test-unit test-backend minimal scan
 @@IF IS_CORE@@
 
 # --- portal (core app) ----------------------------------------------------------------

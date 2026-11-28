@@ -1,0 +1,2 @@
+# Keeps public/ in a fresh checkout: `bench build` links sites/assets/<app> only
+# when the folder exists, and the portal build fills it after that step.

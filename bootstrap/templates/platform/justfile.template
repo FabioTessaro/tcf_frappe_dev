@@ -131,7 +131,7 @@ test-e2e: (_in "_test-e2e")
 # CycloneDX SBOM of the platform image (Syft)
 sbom: (_in "_sbom")
 
-# Trivy on the platform image: fails on fixable critical/high findings
+# Trivy on the platform image: fails on fixable critical/high findings (ADR 0003)
 scan-image: (_in "_scan-image")
 
 # Accept the scan findings in Frappe's own files until a date (ADR 0003): after build-image; review, then commit
@@ -337,8 +337,21 @@ _sbom:
 
 [private]
 _scan-image:
-    trivy image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
-      --ignorefile .trivyignore.yaml {{ platform_image }}:dev
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scan=(trivy image --quiet --severity HIGH,CRITICAL --ignore-unfixed)
+    ignore=.trivyignore.yaml
+    # Pre-production (no core app, so nothing to release): findings in Frappe's
+    # own files are listed and don't fail; everything else does (ADR 0003).
+    core=$(python3 tools/lock.py core {{ lock }})
+    if [[ -z "$core" ]]; then
+      mkdir -p dist; ignore=dist/trivyignore.upstream.yaml
+      "${scan[@]}" --format json {{ platform_image }}:dev \
+        | python3 tools/upstream_vulns.py --lock {{ lock }} --days 1 > "$ignore"
+      echo "inactive: scan gate on Frappe's own files — no core app in {{ lock }} yet. Not failing on:"
+      cat "$ignore"
+    fi
+    "${scan[@]}" --exit-code 1 --ignorefile "$ignore" {{ platform_image }}:dev
 
 [private]
 _accept-upstream-vulns days:
@@ -406,7 +419,8 @@ _release version:
       | jq -r .payload | base64 -d | jq .predicate > dist/sbom.cdx.json \
       || fail "$candidate has no signed SBOM attestation"
     # Vulnerabilities published since level 2 ran (and since the last nightly run).
-    trivy image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$img" \
+    trivy image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+      --ignorefile .trivyignore.yaml "$img" \
       || fail "$candidate has fixable critical/high vulnerabilities: fix them on main, then release"
     docker buildx imagetools create -t {{ platform_image }}:{{ version }} "$img"
     git-cliff --tag {{ version }} -o dist/release-notes.md

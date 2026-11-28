@@ -17,16 +17,26 @@ added, for two reasons outside this repository:
   tools such as esbuild) and the Python packages it pins in the bench
   environment. They change only with a Frappe release.
 
+The base image also ships npm, whose bundled packages have findings of their
+own; nothing in production runs npm.
+
 ## Decision
 
+- The production stage of `docker/Dockerfile` removes npm and npx.
 - The production stage of `docker/Dockerfile` runs `apt-get upgrade`, so every
   build gets the Debian security fixes available at build time.
+- While `platform.lock` has no core app (nothing can be released),
+  `just scan-image` lists the findings in Frappe's own files without failing on
+  them, and does not read `.trivyignore.yaml`. Any other finding still fails.
+  From the first core app on, the next point applies.
 - Findings in Frappe's own files are accepted in `.trivyignore.yaml`, scoped
   to their paths, with an expiry date. `just accept-upstream-vulns` (after
   `just build-image`) writes the file from a scan of the image: it accepts only
   files under `apps/frappe/` and `env/`, never operating-system packages or the
   platform's own apps. The result is reviewed and merged through a pull
   request like any change.
+- `just release` re-scans the release candidate with the same
+  `.trivyignore.yaml`: accepted entries that have not expired don't block it.
 - Entries expire after 45 days by default. When they expire, the scan fails
   again: bump Frappe in `platform.lock` if a release fixes them, otherwise
   review the list and accept it again.
@@ -39,6 +49,8 @@ versions in production).
 
 - The image scan stays a blocking check, and fails on any finding in our apps
   or in operating-system packages.
+- The first level-2 run after the core app enters `platform.lock` fails until
+  `just accept-upstream-vulns` has been run and its result merged.
 - `apt-get upgrade` makes builds of the same commit differ over time; the SBOM
   of each release records what it contains (SEC-VULN-001).
 - The bench's Python environment also holds the apps' own dependencies: check

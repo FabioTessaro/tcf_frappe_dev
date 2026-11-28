@@ -77,7 +77,21 @@ typecheck: (_fe "typecheck")
 
 # Run every generator (the .pot file of Desk and server strings, frontend generated files)
 generate: (_fe "generate")
-    cd "{{ bench }}" && bench generate-pot-file --app {{ app }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    a="{{ apps }}/{{ app }}"; pot="{{ app }}/locale/main.pot"
+    # Outside a development bench apps/{{ app }} is a link to this checkout, and
+    # Frappe's extractors need real paths inside the bench (module names, git
+    # check-ignore): extract from a copy, then put the link back.
+    if [[ -L "$a" ]]; then
+      rm "$a"; trap 'rm -rf "$a"; ln -s "{{ root }}" "$a"' EXIT
+      mkdir "$a"; tar -C "{{ root }}" --exclude=./.cache --exclude=node_modules -cf - . | tar -C "$a" -xf -
+    fi
+    # PYTHONPATH: the editable install points at the checkout.
+    (cd "{{ bench }}" && PYTHONPATH="$a" bench generate-pot-file --app {{ app }})
+    # Babel ends the file with a blank line, which the end-of-file-fixer hook removes.
+    sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$a/$pot"
+    [[ "$a/$pot" -ef "{{ root }}/$pot" ]] || cp "$a/$pot" "{{ root }}/$pot"
 
 # `just generate`, then fail if a committed file changed or a new one appeared (CT-GEN-002)
 check-generated: generate

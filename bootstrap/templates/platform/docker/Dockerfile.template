@@ -45,6 +45,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # frappe (UID 1000 in the Frappe images)
 USER 1000
+# npm comes with Node in the base image and is not used at run time; the
+# packages it bundles fail the image scan (ADR 0003).
+RUN rm -rf /home/frappe/.nvm/versions/node/*/lib/node_modules/npm \
+           /home/frappe/.nvm/versions/node/*/bin/npm \
+           /home/frappe/.nvm/versions/node/*/bin/npx
 COPY --from=builder --chown=1000:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
 WORKDIR /home/frappe/frappe-bench
 VOLUME ["/home/frappe/frappe-bench/sites", "/home/frappe/frappe-bench/sites/assets", "/home/frappe/frappe-bench/logs"]

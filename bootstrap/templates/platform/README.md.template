@@ -41,6 +41,20 @@ just ci              # this repository's checks
 just level2          # build the platform image and run the level-2 checks
 ```
 
+## Adding an app
+
+The first time an app joins the platform, after its release tag is pushed:
+
+```bash
+just add-app <app> v0.1.0 --dry-run   # checks only, prints the entry
+just add-app <app> v0.1.0             # branch, commit, push, pull request
+```
+
+It refuses unless the tagged commit is on the app's `main`, its checks passed
+and its `docs/conformance.md` lists no open rule (FND-CONF-005). It runs on
+your machine or in the development container (it needs `git` and `gh`, not
+Docker). Later versions are proposed by Renovate.
+
 ## Pre-production
 
 Until the first app conforms and the first release is made, some steps have

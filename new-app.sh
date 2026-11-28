@@ -417,4 +417,4 @@ fi
 
 ui_box "Next steps:" \
   "1. Work in frappe-bench/apps/$APP: just setup, then just ci (see its README)." \
-  "2. When it conforms (docs/conformance.md empty, CI green): tag v0.1.0 and add it to platform.lock by hand (playbook new-feature-app, step 9)."
+  "2. When it conforms (docs/conformance.md empty, CI green): tag v0.1.0, then in platform/: just add-app $APP v0.1.0 (playbook new-feature-app, step 9; see BEFORE-YOUR-FIRST-APP.md)."

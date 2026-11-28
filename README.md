@@ -72,6 +72,9 @@ Then:
 Every script can be run again at any time. Each one checks the current state
 and only does what is missing.
 
+**Adding your first app to the platform?** Read
+[Before your first app](BEFORE-YOUR-FIRST-APP.md).
+
 ## The scripts
 
 All scripts share the same terminal UI: arrow-key menus, checklists, spinners

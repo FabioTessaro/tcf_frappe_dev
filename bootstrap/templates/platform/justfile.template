@@ -111,6 +111,13 @@ scan: (_in "_scan")
 # What CI runs on every pull request
 ci: (_in "_ci")
 
+# Add an app to platform.lock and open the pull request: just add-app <app> v0.1.0
+# (first time only; needs git and gh, so it does not run in the CI image)
+
+# Add an app to platform.lock for the first time and open the pull request
+add-app app version *flags:
+    python3 tools/add_app.py {{ lock }} {{ owner }} {{ quote(app) }} {{ quote(version) }} {{ flags }}
+
 # --- level 2: the platform -----------------------------------------------------
 
 # Every tag of platform.lock exists and points to the locked commit

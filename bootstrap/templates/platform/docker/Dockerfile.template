@@ -33,6 +33,9 @@ RUN --mount=type=secret,id=git_token,uid=1000 \
     echo '{}' > sites/common_site_config.json; \
     rm -f "$HOME/.gitconfig"; \
     find apps -mindepth 2 -maxdepth 2 -name .git -type d -prune -exec rm -rf {} +
+# pip is not used at run time; the packages it bundles fail the image scan
+# (ADR 0003). Last step that needs it in the bench environment.
+RUN /home/frappe/frappe-bench/env/bin/python -m pip uninstall --yes pip
 
 FROM @@BASE_IMAGE@@ AS production
 LABEL org.opencontainers.image.source="https://github.com/@@OWNER@@/@@REPO_NAME@@"
@@ -43,6 +46,8 @@ USER 0
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
+# The base image's own pip, for the same reason as the bench environment's.
+RUN /usr/local/bin/python3 -m pip uninstall --yes pip
 # frappe (UID 1000 in the Frappe images)
 USER 1000
 # npm comes with Node in the base image and is not used at run time; the

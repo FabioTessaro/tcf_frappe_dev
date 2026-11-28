@@ -20,9 +20,16 @@ added, for two reasons outside this repository:
 The base image also ships npm, whose bundled packages have findings of their
 own; nothing in production runs npm.
 
+pip, in the base image and in the bench environment, bundles copies of other
+libraries that have findings of their own. Upgrading pip does not clear them
+all: pip 26.3 still bundles setuptools 70.3.0 (CVE-2025-47273).
+
 ## Decision
 
 - The production stage of `docker/Dockerfile` removes npm and npx.
+- `docker/Dockerfile` uninstalls pip from the base image and from the bench
+  environment. Commands that call pip (`bench jupyter`) don't work in the
+  image.
 - The production stage of `docker/Dockerfile` runs `apt-get upgrade`, so every
   build gets the Debian security fixes available at build time.
 - While `platform.lock` has no core app (nothing can be released),

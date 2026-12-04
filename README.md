@@ -420,6 +420,7 @@ contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 | 8000-8005 | bench web server (`http://<site>:8000`) |
 | 9000-9005 | socket.io |
 | 5173 | Vite dev server |
+| 6006 | Storybook (`just storybook` in the core app) |
 | 3306 | MariaDB (only if published) |
 | 8333 / 8888 / 9333 / 8080 / 7333 | SeaweedFS S3 (keys required) / filer / master / volume / WebDAV |
 | — | ClamAV (clamd on `clamav:3310`, inside the compose network only) |

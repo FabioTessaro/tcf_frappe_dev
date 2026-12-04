@@ -135,6 +135,7 @@ services:
       - "9000-9005:9000-9005"   # socket.io
       - "6787:6787"             # file watcher
       - "5173:5173"             # Vite development server
+      - "6006:6006"             # Storybook (core app components)
 
 volumes:
   mariadb-data:

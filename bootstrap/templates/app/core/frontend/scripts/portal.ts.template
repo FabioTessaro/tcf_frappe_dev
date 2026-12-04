@@ -46,6 +46,10 @@ function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = 
 const selected = only ? [only] : known;
 const targets = selected.map((name) => path.join(name, "frontend"));
 const cwd = appsDir();
+// The same folders by real path. Outside a development bench apps/<app> is a
+// link to the checkout, and tools that match ignore files or overrides by
+// folder (Stylelint, Prettier) need the path where the configuration is.
+const realTargets = targets.map((t) => realpathSync(path.join(cwd, t)));
 
 // An app's frontend has no tooling (FE-COMP-006), so the editor would not find
 // the sdk aliases and the dependencies there. Each gets a generated, gitignored
@@ -113,9 +117,7 @@ switch (task) {
           "--ignore-pattern",
           `**/${d}/**`,
         ]),
-        // Real paths: the overrides of the configuration (token files) match
-        // paths inside the core app's frontend, where the configuration is.
-        ...targets.map((t) => `${realpathSync(path.join(cwd, t))}/**/*.{css,scss,vue}`),
+        ...realTargets.map((t) => `${t}/**/*.{css,scss,vue}`),
       ],
       coreFrontend,
     );
@@ -127,7 +129,7 @@ switch (task) {
         config(".prettierrc.json"),
         "--ignore-path",
         config(".prettierignore"),
-        ...targets,
+        ...realTargets,
       ],
       cwd,
     );
@@ -142,7 +144,7 @@ switch (task) {
         config(".prettierrc.json"),
         "--ignore-path",
         config(".prettierignore"),
-        ...targets,
+        ...realTargets,
       ],
       cwd,
     );

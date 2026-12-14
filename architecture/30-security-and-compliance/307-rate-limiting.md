@@ -8,7 +8,7 @@
 | `write` | User | Writes | 120 / min |
 | `expensive` | User | Exports, reports, bulk actions (should usually become jobs) | 10 / min |
 | `integration` | Integration client | Integration API | Per client, set on the client record |
-| `guest` | IP | Guest API, password reset | 30 / min |
+| `guest` | IP | Guest API, auth endpoints (login, password reset) | 30 / min |
 | `none` | — | Only with an ADR | — |
 
 ## Rules

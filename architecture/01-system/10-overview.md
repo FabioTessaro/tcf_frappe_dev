@@ -16,7 +16,7 @@ time and **progressively cover the target norms** listed in
  Browser ──────►│  Portal (Vue, served by <core-app>)   Desk (Frappe)   Website  │
                 │        │ session + CSRF                    │            (<site-app>)
                 │        ▼                                   ▼               │   │
-                │  Portal API · Integration API · Guest API (site only)      │   │
+                │  Portal API · Integration API · Guest API (site + auth)    │   │
                 │        │                                                   │   │
                 │  <core-app>  ◄── sdk ── <feature-app> ... <feature-app>    │   │
                 │   (primitives, Party, capabilities, audit, files, records) │   │

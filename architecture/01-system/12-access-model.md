@@ -12,7 +12,7 @@ are in [30-security-and-compliance/300-security-model](../30-security-and-compli
 | Employees | System User | Allowed by role | Yes | Roles + document permissions |
 | Supplier / customer contacts, applicants, other external parties | Website User | **Never** | Yes | Roles + **party scoping** |
 | Integration service accounts | Website User (API key) | Never | No (integration API only) | Party scoping + scopes |
-| Guests | — | No | Login pages only | Guest API only |
+| Guests | — | No | Login pages only | Guest API and core's auth endpoints only |
 
 ## Areas
 

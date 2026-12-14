@@ -62,7 +62,8 @@ Example (non-normative): HR's leave requests are `hr/leave_requests/` (backend) 
 - `BE-STR-005` A feature MUST NOT import another feature's internal modules; it uses that
   feature's `service.py` or `queries.py` only, and only within the same app.
 - `BE-STR-006` The site app follows the same structure; its guest endpoints live only in
-  `<site-app>/api/public.py` ([204-api-surfaces](204-api-surfaces.md)).
+  `<site-app>/api/public.py` ([204-api-surfaces](204-api-surfaces.md)). The only other guest
+  endpoints are core's auth endpoints ([BE-API-022](204-api-surfaces.md)).
 
 ## Extension points
 

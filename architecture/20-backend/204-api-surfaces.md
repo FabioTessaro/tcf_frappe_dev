@@ -8,7 +8,7 @@ The three API surfaces, their authentication and their stability promises.
 |---|---|---|---|---|
 | **Portal API** | `<feature>/api.py` | Session cookie + CSRF | The portal | Additive by default; breaking change ⇒ `<fn>_v2` with deprecation |
 | **Integration API** | `<feature>/integration/v<N>.py`, served at `/api/ext/v<N>/<app>/<resource>` | Per-party service accounts (API key + secret) | Supplier/customer systems | Strict: major version in URL, months-long deprecation |
-| **Guest API** | `<site-app>/api/public.py` only | None | Public website | Public-safe fields only |
+| **Guest API** | `<site-app>/api/public.py`; core's auth endpoints in `<core-app>/auth/api.py` | None | Public website; the portal's login pages | Public-safe fields only |
 
 ## Portal API rules
 
@@ -44,10 +44,19 @@ The three API surfaces, their authentication and their stability promises.
 
 ## Guest API rules
 
-- `BE-API-020` Guest-reachable methods MUST exist only in `<site-app>/api/public.py`, use
+- `BE-API-020` Guest-reachable methods MUST exist only in `<site-app>/api/public.py` (the one
+  exception is core's auth endpoints, BE-API-022), use
   `guest_api`, return only public-safe fields of published records, be rate limited per IP and
   cache read-heavy results.
-- `BE-API-021` Every change to the guest module MUST be reviewed as a security change.
+- `BE-API-021` Every change to the guest module or to core's auth endpoints MUST be reviewed as a
+  security change.
+- `BE-API-022` **Auth endpoints.** Login and the password-reset request MAY be guest-reachable in
+  `<core-app>/auth/api.py`, and nowhere else outside the site app. They MUST use `guest_api` with
+  the `guest` tier ([SEC-RATE-004](../30-security-and-compliance/307-rate-limiting.md)), MUST
+  leave credential checks, lockout, session creation and reset tokens to Frappe, MUST answer a
+  password-reset request the same way whether or not the account exists, and MUST be audited as
+  security events ([SEC-AUD-001](../30-security-and-compliance/302-audit.md)). The request guard
+  allows them as auth endpoints ([SEC-MOD-020](../30-security-and-compliance/300-security-model.md)).
 
 ## All surfaces
 

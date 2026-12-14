@@ -14,7 +14,7 @@
 
 | Test | Verifies |
 |---|---|
-| `whitelist` | Every whitelisted method uses an sdk decorator; `allow_guest` only in `<site-app>.api.public` |
+| `whitelist` | Every whitelisted method uses an sdk decorator; `allow_guest` only in `<site-app>.api.public` and the auth endpoints of `<core-app>.auth.api` |
 | `hooks_schema` | `portal_apps`, `provides_capabilities`, `core_sdk_version`, `portal_boot` entries validate |
 | `error_catalog` | Codes unique; raised codes declared; declared codes translated |
 | `permissions` | Every doctype defines permissions; party-scoped doctypes declare their Party field |

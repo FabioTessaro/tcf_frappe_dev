@@ -24,7 +24,8 @@
 | **Error code** | Stable, namespaced identifier of an error: `<app>.<feature>.<code>` |
 | **Portal API** | Whitelisted methods called by the portal (session auth) |
 | **Integration API** | Versioned endpoints for external systems of suppliers and customers |
-| **Guest API** | The only unauthenticated methods, in `<site-app>.api.public` |
+| **Guest API** | The only unauthenticated methods, in `<site-app>.api.public`, plus core's auth endpoints |
+| **Auth endpoints** | Core's guest-reachable login and password-reset request, in `<core-app>.auth.api` (BE-API-022) |
 | **build_id** | Identifier of the deployed frontend/backend build, used to detect stale tabs |
 | **trace_id** | Correlation identifier of one user action across requests, jobs, realtime and logs |
 | **platform.lock** | File in the `platform` repository pinning Frappe and every app to exact versions |

@@ -17,7 +17,8 @@
 ## Rules
 
 - `BE-LAY-001` Only `api.py` and `integration/v<N>.py` may define whitelisted functions in feature
-  apps (plus `<site-app>/api/public.py` for guests).
+  apps (plus `<site-app>/api/public.py` for guests, and `<core-app>/auth/api.py` for core's auth
+  endpoints, [BE-API-022](204-api-surfaces.md)).
 - `BE-LAY-002` Whitelisted functions MUST be thin: validate, authorise, delegate, shape.
 - `BE-LAY-003` `service.py` and `queries.py` MUST be callable without a request (from jobs,
   patches, tests, other services).

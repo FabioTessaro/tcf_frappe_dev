@@ -62,7 +62,7 @@ Rules to apply while working:
     conforms to or only targets the guide; `docs/conformance.md` lists the
     rules that do not hold yet, `docs/adr/` its decisions;
   - `hooks.py` holds `required_apps`: import only from those apps, and only
-    their `sdk` (core) or `public` surface (SYS-DEP-004);
+    their `sdk` (core) or `interface` surface (SYS-DEP-004);
   - the `justfile` has the checks: run `just ci` (or `just lint`,
     `just typecheck`, `just test-unit`, `just test-backend`) in the app folder.
 - **The core app** is the custom app with `frontend/package.json`: the portal

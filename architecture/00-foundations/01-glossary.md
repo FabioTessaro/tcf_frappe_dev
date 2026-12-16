@@ -13,7 +13,7 @@
 | **Desk** | Frappe's built-in admin UI (`/app`). Owned by Frappe |
 | **sdk (frontend)** | `<core-app>/frontend/src/sdk`: the TypeScript contract feature apps use |
 | **sdk (backend)** | `<core-app>.sdk`: the Python contract feature apps use |
-| **Public surface** | The only modules other code may import from: a frontend feature's `index.ts`, a backend app's `<app>.public`, the sdks |
+| **Public surface** | The only modules other code may import from: a frontend feature's `index.ts`, a backend app's `<app>.interface`, the sdks |
 | **Capability** | A named interface defined in the core sdk, implemented (provided) by an app and consumed by others without importing the provider |
 | **Dependency tier** | 0 = core primitive, 1 = soft (capability with fallback), 2 = hard (`required_apps`) |
 | **Party** | Generic counterpart (organisation or person): supplier, customer, partner, applicant, authority, ... |

@@ -41,8 +41,8 @@ ignore_imports = ["@@APP@@.** -> @@CORE_APP@@.sdk", "@@APP@@.** -> @@CORE_APP@@.
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
-name = "The public surface does not reach into features (BE-INT-001)"
+name = "The interface does not reach into features (BE-INT-001)"
 type = "forbidden"
-source_modules = ["@@APP@@.public"]
+source_modules = ["@@APP@@.interface"]
 forbidden_modules = ["@@APP@@.@@APP@@_shared"]
 @@ENDIF IS_CORE@@

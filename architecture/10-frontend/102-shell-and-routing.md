@@ -20,7 +20,8 @@ The application shell in `src/app/` and core's own features in `src/platform/`.
 
 ## Platform features (`src/platform/`)
 
-- `auth/`: login, logout, password reset request, current session. Its routes are public.
+- `auth/`: login, logout, password reset request, setting a new password with a reset key,
+  current session. Its routes are public.
 - `launcher/`: lists the apps the user may open ([03-contracts/33-registry-manifests](../03-contracts/33-registry-manifests.md)).
 
 ## Rules
@@ -37,3 +38,13 @@ The application shell in `src/app/` and core's own features in `src/platform/`.
 - `FE-SHELL-006` An app route blocked by the guards (FE-SHELL-002) SHOULD show the 404 view at
   the requested address, as an unknown route does, so the portal never confirms that an app the
   user may not open exists.
+- `FE-SHELL-007` The browser's back action (button or gesture) SHOULD
+  close the topmost open overlay before it leaves the page.
+- `FE-SHELL-008` The shell's regions (top bar, side bar, content) SHOULD be reachable with F6 and
+  Shift+F6.
+- `FE-SHELL-009` The page-wide context menu (right click anywhere) MUST be off unless an app turns
+  it on for its own routes; item menus on single elements are always available.
+- `FE-SHELL-010` Password-reset emails SHOULD lead to the portal's set-password page, which sets
+  the password through core's auth endpoint (BE-API-022) and shows the password policy's feedback
+  in the portal language. Frappe's own `/update-password` page stays for Desk-only flows. An
+  invalid or expired key shows one message for both cases and a way to ask for a new email.

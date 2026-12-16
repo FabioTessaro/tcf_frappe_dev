@@ -14,7 +14,8 @@ frontend feature folder.
 │   ├── hooks.py                         wiring only
 │   ├── modules.txt                      one line per feature module (+ "<App> Shared")
 │   ├── patches.txt
-│   ├── public/                          backend public surface for other apps (python package)
+│   ├── public/                          Frappe's static assets, served at /assets/<app>/ (no Python)
+│   ├── interface/                       backend surface for other apps (python package)
 │   │   ├── __init__.py
 │   │   ├── settings.py                  typed settings accessor
 │   │   ├── roles.py                     role constants
@@ -58,18 +59,27 @@ Example (non-normative): HR's leave requests are `hr/leave_requests/` (backend) 
 - `BE-STR-003` `hooks.py` MUST contain only wiring: registrations, doc_events, scheduler entries,
   permission hooks, fixtures, capability providers, portal app entries. No logic.
 - `BE-STR-004` Code reused by ≥ 2 features of the same app MUST live in `<app>_shared/`; code
-  reused by other apps MUST be exposed through `<app>.public`.
+  reused by other apps MUST be exposed through `<app>.interface`.
 - `BE-STR-005` A feature MUST NOT import another feature's internal modules; it uses that
   feature's `service.py` or `queries.py` only, and only within the same app.
 - `BE-STR-006` The site app follows the same structure; its guest endpoints live only in
   `<site-app>/api/public.py` ([204-api-surfaces](204-api-surfaces.md)). The only other guest
   endpoints are core's auth endpoints ([BE-API-022](204-api-surfaces.md)).
+- `BE-STR-008` `<app>/public/` is Frappe's static asset folder: everything in it is downloadable
+  from `/assets/<app>/`. It MUST hold only build outputs and static files meant for browsers;
+  Python code and anything not meant to be served MUST NOT be placed there. The backend surface
+  for other apps is `<app>/interface/` (BE-INT-001).
 
 ## Extension points
 
+- `BE-STR-007` The core app's request hooks (`before_request`, `auth_hooks`, `after_request`:
+  trace id, the external-user guard, `X-Build-Id`, security headers, the error envelope) live in
+  `<core-app>/<core-app>_shared/requests.py`, wired in `hooks.py`. Other apps SHOULD NOT add request
+  hooks: a platform-wide need goes to core.
 - `BE-STR-020` Large slices MAY turn a file into a package of the same name (e.g. `service/`
   with `__init__.py` re-exporting the public functions).
 
 ## Verification
 
-Structure contract test per app; import-linter contracts (BE-STR-004, 005).
+Structure contract test per app, which also fails on a `.py` file under `<app>/public/`
+(BE-STR-008); import-linter contracts (BE-STR-004, 005).

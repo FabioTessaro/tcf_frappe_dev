@@ -56,7 +56,7 @@ in a sales app).
 
 Backend contract test: no app defines a doctype with a Link to `User` used as party membership
 other than Party Member; no hard-coded Party Type labels in code (lint rule searching
-`party_type ==` with string literals not declared as constants from `<app>.public`).
+`party_type ==` with string literals not declared as constants from `<app>.interface`).
 
 ## Compliance links
 

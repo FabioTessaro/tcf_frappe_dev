@@ -10,7 +10,7 @@ dependencies with a fallback.
 1. Core defines a capability in `<core-app>.sdk.capabilities`: a name, a Python `Protocol`, the
    pydantic models it exchanges, and a **fallback implementation**.
 2. A provider app registers an implementation in `hooks.py`:
-   `provides_capabilities = {"<capability>": "<app>.public.<module>.<Class>"}`.
+   `provides_capabilities = {"<capability>": "<app>.interface.<module>.<Class>"}`.
 3. A consumer calls `capability("<capability>")` and receives the provider, or the fallback.
 4. The active capabilities are published in boot data so the portal can adapt its UI
    ([03-contracts/32-boot-data](../03-contracts/32-boot-data.md)).

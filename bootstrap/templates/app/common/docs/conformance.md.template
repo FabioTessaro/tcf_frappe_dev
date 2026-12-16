@@ -26,7 +26,7 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | TST-STR-004, TST-E2E-001 | The mandatory core journeys (guide 404) have no specs | The views they exercise exist |
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@
-| CT-REG-* | The launcher entry has no roles: nobody sees the app | The first feature defines its roles (`public/roles.py`) |
+| CT-REG-* | The launcher entry has no roles: nobody sees the app | The first feature defines its roles (`interface/roles.py`) |
 | TST-E2E-002 | No end-to-end spec | The first journey exists |
 @@ENDIF IS_FEATURE@@
 | CMP-REG-003, CMP-TRC-003 | No traceability rows for the norms the app covers | The first feature covering a norm |

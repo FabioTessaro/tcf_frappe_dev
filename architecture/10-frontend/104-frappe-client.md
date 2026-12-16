@@ -10,7 +10,7 @@
 |---|---|
 | `client.ts` (+ test) | Request layer: attaches CSRF token and `X-Trace-Id`; reads `X-Build-Id`; parses the **error envelope** into a typed `AppError`; on `core.session_expired` sends the user to login; reports network failure to the connection banner |
 | `call.ts` | The single entry for invoking whitelisted methods by name |
-| `resource.ts` (+ test) | Reactive helpers for documents and lists with loading and error state, understanding the sdk list envelope (`items`, `total`, `cursor`/`page`) |
+| `resource.ts` (+ test) | Reactive helpers for documents and lists with loading and error state, understanding the sdk list envelope (`items`, `total`, `cursor`/`page`); lists send the sdk list query ([BE-API-034](../20-backend/204-api-surfaces.md)) |
 | `session.ts` | Reads boot data |
 | `realtime.ts` | Socket connection and subscriptions ([03-contracts/34-realtime-events](../03-contracts/34-realtime-events.md)) |
 | `errors.ts` | Maps error codes to translation keys with the fallback chain ([CT-ERR-006](../03-contracts/30-error-catalog.md)) |

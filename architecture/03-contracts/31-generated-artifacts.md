@@ -11,7 +11,7 @@ Everything that is derived from a single source of truth, who generates it and w
 | API types | `<feature>/schemas.py` (pydantic) | Schema exporter (core tooling) | `<app>/frontend/features/<feature>/api/<feature>.api.types.ts` (generated section) |
 | Integration OpenAPI | `integration/v<N>.py` schemas + registry | Schema exporter | `<app>/docs/openapi/v<N>.json` and served at `/api/ext/v<N>/openapi.json` |
 | Error catalog | `errors.py` files | Catalog exporter | `errors.catalog.json`, TS union of codes + param types, locale entries, `.po` entries |
-| Role constants | `<core-app>.sdk.roles` and `<app>/public/roles.py` | Roles exporter | `shared/constants/roles.ts` |
+| Role constants | `<core-app>.sdk.roles` and `<app>/interface/roles.py` | Roles exporter | `shared/constants/roles.ts` |
 | App registry | Frontend `manifest.ts` files | `discover-apps` Vite plugin | Virtual registry module |
 | Icon union | Every `icons.json` | `emit-shared-assets` Vite plugin | Icon subset, `icon-names.d.ts`, `public/shared-assets/` |
 | Desk/server strings | Python, JS, doctype JSON | `bench generate-pot-file` | `<app>/locale/main.pot` |

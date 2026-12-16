@@ -19,7 +19,7 @@ are in [30-security-and-compliance/300-security-model](../30-security-and-compli
 | Area | Access |
 |---|---|
 | Public website | Public |
-| Portal login and forgot-password | Public, guests only. Logged-in users are redirected to the launcher |
+| Portal login, forgot-password and set-password | Public, guests only. Logged-in users are redirected to the launcher |
 | App launcher (portal root) | Session required |
 | Feature app pages | Session + role (and party type, when declared) allowed by the app's registration |
 | Unknown portal routes | Guests → login; logged-in users → 404 |

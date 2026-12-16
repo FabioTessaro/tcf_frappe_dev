@@ -62,6 +62,9 @@ Folder layout, the feature slice and the component folder, with responsibilities
 Applies to components, views and layouts: `<Name>.vue`, `<Name>.scss`, `<Name>.types.ts`
 (omitted when trivial), `<Name>.test.ts`, `<Name>.stories.ts` (optional), `index.ts`.
 
+A private part, used by its component only, sits in that component's folder and is not exported.
+A part that is exported, or used by two components, is a component with its own folder.
+
 ## Rules
 
 - `FE-STR-001` Feature apps MUST NOT import from other feature apps; features MUST NOT import from
@@ -76,6 +79,10 @@ Applies to components, views and layouts: `<Name>.vue`, `<Name>.scss`, `<Name>.t
   `.api`, `.types`, `.test` suffixes, `_` prefix for Sass partials.
 - `FE-STR-008` The `api/` module is the only code calling `shared/frappe`; it MUST use the
   generated types for request and response shapes.
+- `FE-STR-009` Features SHOULD use the shared layer's behaviour instead of their own: overlays
+  (focus, stacking, dismissal), drag and drop (pointer-based, so touch and keyboard work alike;
+  not HTML drag and drop), swipe and zoom, and the image viewer, the one way to show an image
+  large. Pull to refresh is always paired with a visible refresh control.
 
 ## Shared layer contents
 
@@ -83,8 +90,9 @@ Applies to components, views and layouts: `<Name>.vue`, `<Name>.scss`, `<Name>.t
   layout, navigation; each category has an `index.ts`:
   - `primitives/` (Button, Input, Select, Checkbox, **Icon** — the only way to render icons —,
     **Logo** — brand symbols)
-  - `forms/`, `overlays/` (own focus, stacking, dismissal), `data/`, `feedback/` (incl.
-    `ConnectionBanner`), `navigation/`, `layout/`.
+  - `forms/`, `overlays/` (own focus, stacking, dismissal), `data/` (incl. media: carousel,
+    gallery and its viewer, compare), `feedback/` (incl. `ConnectionBanner`), `navigation/`,
+    `layout/`.
 - `frappe/` ([104-frappe-client](104-frappe-client.md)).
 - `composables/`, `stores/` (theme, sidebar), `directives/`, `utils/` (pure functions),
   `constants/` (storage keys, limits, generated roles), `types/`, `i18n/` ([108-i18n](108-i18n.md)).

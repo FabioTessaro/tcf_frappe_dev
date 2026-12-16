@@ -57,6 +57,10 @@ self-hosted host replaces only trigger files, secrets and registry paths.
 | E2E | **Playwright** | |
 | Accessibility | **axe-core** (`vitest-axe`, `@axe-core/playwright`) | |
 | Component stories (optional) | **Storybook** | Only for shared components |
+| Floating elements (popovers, menus, tooltips) | **@floating-ui/dom** | Runtime, used through the shared overlays |
+| Virtual scrolling | **@tanstack/vue-virtual** | Runtime, used through the shared data components |
+| Dates and times | **Luxon** | Runtime; parsing and formatting by locale and time zone |
+| Icon font subsetting | **subset-font** | Build time, run by the shared-assets plugin |
 
 ## Repository hygiene
 

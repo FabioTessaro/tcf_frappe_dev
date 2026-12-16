@@ -38,6 +38,9 @@ Three style levels with clear owners, design tokens and the Tailwind/SCSS split.
   `_app-themable.scss`. They MUST NOT define fonts, change typography scales, override other
   tokens or restyle shared components globally.
 - `FE-STY-006` Every theme MUST define every token.
+- `FE-STY-007` Density (comfortable, the default, or compact) is a token set switched by a root
+  attribute: components size controls, rows, items, card padding and form gaps with the
+  `--density-*` tokens, never per component. Phones always use comfortable control heights.
 
 ## Verification
 

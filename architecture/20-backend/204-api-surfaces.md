@@ -50,10 +50,12 @@ The three API surfaces, their authentication and their stability promises.
   cache read-heavy results.
 - `BE-API-021` Every change to the guest module or to core's auth endpoints MUST be reviewed as a
   security change.
-- `BE-API-022` **Auth endpoints.** Login and the password-reset request MAY be guest-reachable in
-  `<core-app>/auth/api.py`, and nowhere else outside the site app. They MUST use `guest_api` with
+- `BE-API-022` **Auth endpoints.** Login, the password-reset request and setting a new password
+  with a reset key MAY be guest-reachable in `<core-app>/auth/api.py`, and nowhere else outside
+  the site app. They MUST use `guest_api` with
   the `guest` tier ([SEC-RATE-004](../30-security-and-compliance/307-rate-limiting.md)), MUST
-  leave credential checks, lockout, session creation and reset tokens to Frappe, MUST answer a
+  leave credential checks, lockout, session creation, reset keys, their expiry and the password
+  policy to Frappe, MUST answer a
   password-reset request the same way whether or not the account exists, and MUST be audited as
   security events ([SEC-AUD-001](../30-security-and-compliance/302-audit.md)). The request guard
   allows them as auth endpoints ([SEC-MOD-020](../30-security-and-compliance/300-security-model.md)).
@@ -66,3 +68,27 @@ The three API surfaces, their authentication and their stability promises.
   unflagged breaking portal changes and any breaking integration change fail CI.
 - `BE-API-033` External (Website) users MUST NOT reach Frappe's generic `/api/resource` or
   `/api/method` outside allowlisted namespaces ([SEC-MOD-020](../30-security-and-compliance/300-security-model.md)).
+- `BE-API-034` **List query.** An endpoint that returns a list a person pages, sorts or filters
+  MUST accept the sdk list query (below) and parse it with `sdk.pagination.ListQuery`; it MUST
+  NOT invent its own paging, sort or filter parameters. The same shape is what the portal's lazy
+  tables and views send, so a list endpoint plugs into them unchanged.
+- `BE-API-035` A list endpoint MUST declare which keys may be sorted and filtered and map each to
+  a field itself; a key it does not declare is refused with a validation error, never passed to a
+  query. Filters narrow the permission-aware read (`queries.py`); they never widen it.
+
+### The sdk list query
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `page` | integer ≥ 1 | The page asked for (default 1) |
+| `rows` | integer 1–`max_rows` | Rows per page (default 20; the endpoint sets `max_rows`, at most 500) |
+| `sort` | list of `{field, order}` | In priority order; `order` is `asc` or `desc`. Empty: the endpoint's default order, which MUST be stable (ends with a unique key) |
+| `filters` | object: key → `{values?, conditions?, join?}` | `values`: the row's value is one of them. `conditions`: `{operator, value?, to?}`, joined by `join` (`and`, the default, or `or`). A key with both passes rows that satisfy both |
+
+Operators: `contains`, `notContains`, `startsWith`, `endsWith`, `equals`, `notEquals`, `lt`,
+`gt`, `between` (`value` to `to`, inclusive), `before`, `after`, `lastDays` (`value` days up to
+today, in the site's time zone), `empty`, `notEmpty`. Text comparisons ignore case. An endpoint
+MAY support a subset per key and refuses the rest with a validation error. The answer is the list
+envelope (`items`, `total`); "load more" on phones asks for the next page and appends it on the
+client, so the server needs no extra mode. Cursors (`cursor` instead of `page`) are only for
+feeds without a stable total, and MUST be declared as such by the endpoint.

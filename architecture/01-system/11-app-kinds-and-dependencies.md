@@ -28,7 +28,7 @@ Which kinds of apps exist, what each may own, and how apps may depend on each ot
 |---|---|---|
 | **0 · core primitives** | Basic doctypes every app needs | Plain Link fields to core doctypes (every app requires core) |
 | **1 · soft** | A feature works better with another app but MUST still work without it | Capabilities ([02-domain-foundations/22-capabilities](../02-domain-foundations/22-capabilities.md)) and provider-created Custom Fields |
-| **2 · hard** | The feature makes no sense without the other app | `required_apps` + imports from `<other-app>.public` only |
+| **2 · hard** | The feature makes no sense without the other app | `required_apps` + imports from `<other-app>.interface` only |
 
 - `SYS-DEP-001` Every app MUST declare `required_apps` containing at least `<core-app>`
   (the site app included).
@@ -37,7 +37,7 @@ Which kinds of apps exist, what each may own, and how apps may depend on each ot
   and CI MUST check it.
 - `SYS-DEP-003` The graph formed by `required_apps` MUST be acyclic.
 - `SYS-DEP-004` Imports from another app MUST target only `<core-app>.sdk.*` or
-  `<other-app>.public.*`, and only for apps listed in `required_apps`.
+  `<other-app>.interface.*`, and only for apps listed in `required_apps`.
 - `SYS-DEP-005` Tier-1 coupling code (doc_events on another app's doctypes, capability
   consumption with app-specific behaviour) MUST live in `<feature>/integrations/<other-app>.py`.
 - `SYS-DEP-006` A Link field pointing to a doctype of a tier-1 (optional) app MUST NOT be part of

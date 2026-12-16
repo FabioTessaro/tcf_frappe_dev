@@ -7,10 +7,10 @@ How apps interact on the backend under the dependency tiers of
 
 ## Public surface
 
-- `BE-INT-001` Each app that others may depend on MUST expose `<app>.public`: read-only helpers,
+- `BE-INT-001` Each app that others may depend on MUST expose `<app>.interface`: read-only helpers,
   settings accessor, role constants, capability providers, pydantic models. Everything else in the
   app is private.
-- `BE-INT-002` `<app>.public` MUST NOT return doctype objects; it returns pydantic models or
+- `BE-INT-002` `<app>.interface` MUST NOT return doctype objects; it returns pydantic models or
   primitive values.
 
 ## Optional links (tier 1)

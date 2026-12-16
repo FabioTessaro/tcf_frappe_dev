@@ -35,7 +35,7 @@ time and **progressively cover the target norms** listed in
   Frappe module with the same name. Deleting a feature means deleting those two folders and
   their registrations.
 - `SYS-PRIN-004` **Public surfaces only.** Code outside a unit imports only its public surface
-  (frontend `index.ts`, backend `<app>.public`, the sdks).
+  (frontend `index.ts`, backend `<app>.interface`, the sdks).
 - `SYS-PRIN-005` **Server-side security.** All access control is enforced on the server
   (permissions, party scoping, classification). Frontend checks are UX only.
 - `SYS-PRIN-006` **One source of truth per concern** (roles, error codes, strings, settings,

@@ -5,7 +5,7 @@
    conformance statement (`FND-CONF-001`).
 2. Create the Frappe app; set `required_apps` (≥ `<core-app>`) and `core_sdk_version`
    (`SYS-DEP-001`, `SYS-DEP-002`). Justify any other hard dependency in the README (`SYS-DEP-010`).
-3. Create `<app>/public/` with `settings.py` and `roles.py` (`BE-INT-001`, `DOM-SET-002`);
+3. Create `<app>/interface/` with `settings.py` and `roles.py` (`BE-INT-001`, `DOM-SET-002`);
    create `<App> Settings` only if business admins need runtime settings (`DOM-SET-001`).
 4. Register in the launcher: `portal_apps` hook (`CT-REG-*`) and `frontend/manifest.ts` with the
    same id (`CT-REG-003`); list icons in `frontend/icons.json` (`FE-ICON-002`); add app-wide

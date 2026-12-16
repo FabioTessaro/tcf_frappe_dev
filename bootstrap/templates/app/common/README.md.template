@@ -15,7 +15,7 @@ It requires `@@CORE_APP@@` (the core app) and imports from it only
 @@ENDIF IS_CORE@@
 @@IF IS_FOUNDATION@@
 It holds business primitives shared by feature apps; other apps use it through
-`@@APP@@.public`. It has no portal frontend.
+`@@APP@@.interface`. It has no portal frontend.
 @@ENDIF IS_FOUNDATION@@
 
 | Path | Holds |
@@ -29,7 +29,7 @@ It holds business primitives shared by feature apps; other apps use it through
 | `frontend/` | The portal: shell, core features, sdk, shared code, styles, and the toolchain that builds, lints and tests every app's frontend (guide 10) |
 @@ENDIF IS_CORE@@
 @@IFNOT IS_CORE@@
-| `@@APP@@/public/` | The public backend surface other apps may import (BE-INT-001) |
+| `@@APP@@/interface/` | The backend surface other apps may import (BE-INT-001) |
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@
 | `frontend/` | The app's portal frontend: `manifest.ts`, one slice per feature under `features/`; built, linted and tested by the core app's toolchain (FE-COMP-006) |

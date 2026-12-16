@@ -14,7 +14,7 @@ Where configuration values live, decided by **who changes them**.
 
 - `DOM-SET-001` Each app MUST have at most one Single settings doctype, named `<App> Settings`.
 - `DOM-SET-002` Code MUST read settings only through the app's typed accessor
-  (`<app>.public.settings()`), returning a pydantic model with defaults, cached and invalidated
+  (`<app>.interface.settings()`), returning a pydantic model with defaults, cached and invalidated
   when the Single is saved. Direct `frappe.db.get_single_value` calls outside the accessor are
   forbidden.
 - `DOM-SET-003` Secrets MUST live only in `site_config.json` or Password fields; never in code,
@@ -28,4 +28,4 @@ Where configuration values live, decided by **who changes them**.
 
 ## Verification
 
-Lint: forbid `get_single_value` outside `*/public/settings.py`; secret scanning (gitleaks) in CI.
+Lint: forbid `get_single_value` outside `*/interface/settings.py`; secret scanning (gitleaks) in CI.

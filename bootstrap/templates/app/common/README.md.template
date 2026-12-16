@@ -50,7 +50,9 @@ just test-backend          # Frappe tests on the minimal test site
 @@IF IS_CORE@@
 
 The portal is served at `/portal` of the development site once built
-(`just build`); `just dev` starts the Vite dev server with hot reload.
+(`just build`). `just dev` starts the Vite dev server with hot reload: open
+the portal at <http://localhost:5173/portal>. Its pages still come from the
+bench (boot data); everything else is proxied to it.
 @@ENDIF IS_CORE@@
 
 Shared tool configuration (`ruff.toml`, `mypy.ini`, `.pre-commit-config.yaml`,

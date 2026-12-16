@@ -5,22 +5,26 @@ import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-import { appsDir, coreApp, coreFrontend, discoverApps } from "./plugins/apps.ts";
+import { appsDir, benchSites, coreApp, coreFrontend, discoverApps } from "./plugins/apps.ts";
 import { copyIndexHtmlPlugin } from "./plugins/copy-index-html.ts";
+import { devPortalPagePlugin } from "./plugins/dev-portal-page.ts";
 import { appDependenciesPlugin, discoverAppsPlugin } from "./plugins/discover-apps.ts";
 import { emitSharedAssetsPlugin } from "./plugins/emit-shared-assets.ts";
 
 const benchUrl = process.env.PORTAL_BENCH_URL ?? "http://localhost:8000";
+const socketioUrl = process.env.PORTAL_SOCKETIO_URL ?? "http://localhost:9000";
+const base = `/assets/${coreApp}/frontend/`;
 
 export default defineConfig({
   // Frappe serves <app>/public/ under /assets/<app>/.
-  base: `/assets/${coreApp}/frontend/`,
+  base,
   plugins: [
     vue(),
     appDependenciesPlugin(),
     discoverAppsPlugin(),
     emitSharedAssetsPlugin(),
     copyIndexHtmlPlugin(),
+    devPortalPagePlugin(benchUrl),
   ],
   resolve: {
     // Feature apps reach core only through these (FE-COMP-004); same in tsconfig.json.
@@ -37,8 +41,14 @@ export default defineConfig({
   },
   server: {
     // Development (FE-COMP-011): hot reload here, everything else from the bench.
+    // Open the portal at http://localhost:5173/portal: its pages come from
+    // plugins/dev-portal-page.ts, the modules under `base` from here.
     port: 5173,
     strictPort: true,
+    // All interfaces: the development container publishes the port (docker-compose.yml).
+    host: "0.0.0.0",
+    // Besides localhost, the bench's site names (the development site), as on port 8000.
+    allowedHosts: benchSites(),
     fs: {
       allow: [
         coreFrontend,
@@ -46,11 +56,15 @@ export default defineConfig({
         ...discoverApps().flatMap((app) => [app.frontend, app.real]),
       ],
     },
-    proxy: Object.fromEntries(
-      ["/api", "/assets", "/files", "/private"].map((p) => [
-        p,
-        { target: benchUrl, changeOrigin: false },
-      ]),
-    ),
+    proxy: {
+      ...Object.fromEntries(
+        // Every app's assets, except this server's own (base).
+        ["/api", `^/assets/(?!${coreApp}/frontend/)`, "/files", "/private"].map((p) => [
+          p,
+          { target: benchUrl, changeOrigin: false },
+        ]),
+      ),
+      "/socket.io": { target: socketioUrl, ws: true, changeOrigin: false },
+    },
   },
 });

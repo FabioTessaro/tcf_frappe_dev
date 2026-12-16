@@ -203,6 +203,14 @@ dev:
 # Build the portal into {{ app }}/public/frontend/ and {{ app }}/www/portal.html
 build:
     cd frontend && PORTAL_APPS_DIR="{{ apps }}" yarn build
+
+# Storybook of the shared components on port 6006, local only (guide 504)
+storybook:
+    cd frontend && PORTAL_APPS_DIR="{{ apps }}" yarn storybook
+
+# Build Storybook into frontend/.cache/storybook/ (static, for visual checks)
+build-storybook:
+    cd frontend && PORTAL_APPS_DIR="{{ apps }}" yarn build-storybook
 @@ENDIF IS_CORE@@
 
 # ==================================================================================

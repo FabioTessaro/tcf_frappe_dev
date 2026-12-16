@@ -81,9 +81,15 @@ async function generate(): Promise<void> {
 }
 
 function typecheck(): void {
-  const core = ["src/**/*", "tests/**/*", "plugins/**/*", "scripts/**/*", "*.ts"].map((g) =>
-    path.join(coreFrontend, g),
-  );
+  const core = [
+    "src/**/*",
+    "tests/**/*",
+    "plugins/**/*",
+    "scripts/**/*",
+    "stories/**/*",
+    ".storybook/**/*",
+    "*.ts",
+  ].map((g) => path.join(coreFrontend, g));
   const others = apps.flatMap((app) => [
     path.join(app.frontend, "**/*.ts"),
     path.join(app.frontend, "**/*.vue"),

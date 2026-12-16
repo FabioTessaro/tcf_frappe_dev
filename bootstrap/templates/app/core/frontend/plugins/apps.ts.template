@@ -30,6 +30,20 @@ export function appsDir(): string {
   return path.resolve(process.env.PORTAL_APPS_DIR ?? path.join(coreFrontend, "..", ".."));
 }
 
+/**
+ * The bench's site names (folders of sites/ with a site_config.json): the host
+ * names the bench answers to: the development site and the test sites.
+ */
+export function benchSites(dir: string = appsDir()): string[] {
+  const sites = path.join(dir, "..", "sites");
+  if (!existsSync(sites)) return [];
+  return readdirSync(sites, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => existsSync(path.join(sites, name, "site_config.json")))
+    .sort();
+}
+
 function installed(dir: string): string[] {
   const appsTxt = path.join(dir, "..", "sites", "apps.txt");
   if (existsSync(appsTxt)) {

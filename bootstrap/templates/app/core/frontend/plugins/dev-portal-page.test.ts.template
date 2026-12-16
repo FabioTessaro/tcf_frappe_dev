@@ -1,0 +1,37 @@
+// The dev server's portal pages (FE-COMP-011): which paths it serves, where it
+// finds the bench's boot data, and that redirects stay on the dev server.
+import { describe, expect, it } from "vitest";
+
+import { bootOf, isPortalPage, localLocation, portalPath } from "./dev-portal-page.ts";
+
+describe("dev-portal-page", () => {
+  it("serves the portal path and the paths below it only", () => {
+    for (const url of [portalPath, `${portalPath}/`, `${portalPath}/login`, `${portalPath}?x=1`])
+      expect(isPortalPage(url), url).toBe(true);
+    for (const url of [
+      "/",
+      "/portals",
+      "/api/method/ping",
+      "/assets/@@APP@@/frontend/src/app/main.ts",
+    ])
+      expect(isPortalPage(url), url).toBe(false);
+  });
+
+  it("reads the boot data of the built page and of the stand-in", () => {
+    const boot = '{"lang": "it"}';
+    expect(
+      bootOf(`<body><script type="application/json" id="boot">\n  ${boot}\n</script></body>`),
+    ).toBe(boot);
+    expect(bootOf(`<script id=boot type=application/json>${boot}</script>`)).toBe(boot);
+    expect(bootOf("<html><title>Not Found</title></html>")).toBeUndefined();
+  });
+
+  it("keeps the bench's redirects on the dev server", () => {
+    const bench = "http://localhost:8000";
+    expect(localLocation(`${bench}/portal/login?redirect=%2F`, bench)).toBe(
+      "/portal/login?redirect=%2F",
+    );
+    expect(localLocation("/portal", bench)).toBe("/portal");
+    expect(localLocation(bench, bench)).toBe("/");
+  });
+});

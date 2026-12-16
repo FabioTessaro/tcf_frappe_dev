@@ -44,6 +44,7 @@ export default mergeConfig(
           "src/app/main.ts",
           "**/index.ts",
           "**/*.types.ts",
+          "**/*.stories.ts",
         ],
         thresholds: {
           lines: 70,

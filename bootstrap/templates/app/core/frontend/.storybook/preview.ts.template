@@ -1,0 +1,106 @@
+// Every story renders as in the portal: the global styles, Pinia, the core
+// strings in every registered language (the toolbar's language switch), and an
+// in-memory router so links with `to` render and navigate without leaving the
+// story. Add here what the portal's App.vue adds around pages (theme, hosts of
+// dialogs and toasts) as the shared components grow.
+import "../src/styles/main.scss";
+
+import { setup, type Preview } from "@storybook/vue3-vite";
+import { createPinia } from "pinia";
+import { createI18n } from "vue-i18n";
+import { createMemoryHistory, createRouter } from "vue-router";
+
+import {
+  applyLanguage,
+  defaultLanguage,
+  languages,
+  mergeLocales,
+  type Messages,
+} from "../src/shared/i18n";
+
+const pinia = createPinia();
+
+// The core common strings and core features' strings, by language.
+const files = import.meta.glob<Messages>(
+  ["../src/shared/i18n/locales/*.json", "../src/platform/*/locales/*.json"],
+  { eager: true, import: "default" },
+);
+const codes = languages.map((language) => language.code);
+const messages = Object.fromEntries(
+  codes.map((code) => [
+    code,
+    mergeLocales(
+      ...Object.entries(files)
+        .filter(([file]) => file.endsWith(`/${code}.json`))
+        .map(([, content]) => content),
+    ),
+  ]),
+);
+const i18n = createI18n({
+  legacy: false,
+  locale: defaultLanguage,
+  fallbackLocale: defaultLanguage,
+  messages,
+});
+const languageNames = new Intl.DisplayNames([defaultLanguage], { type: "language" });
+
+// Any path matches one empty route: stories show where a link goes in the
+// address only.
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: "/:path(.*)*", component: { render: () => null } }],
+});
+
+setup((app) => {
+  app.use(pinia);
+  app.use(i18n);
+  app.use(router);
+});
+applyLanguage(defaultLanguage);
+
+const viewport = (name: string, width: number, height: number, type: string) => ({
+  name,
+  styles: { width: `${width}px`, height: `${height}px` },
+  type,
+});
+
+const preview: Preview = {
+  globalTypes: {
+    language: {
+      description: "Language",
+      toolbar: {
+        title: "Language",
+        icon: "globe",
+        items: codes.map((code) => ({
+          value: code,
+          title: `${languageNames.of(code) ?? code} (${code})`,
+        })),
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { language: defaultLanguage },
+  decorators: [
+    (story, context) => {
+      const language = (context.globals.language as string | undefined) ?? defaultLanguage;
+      i18n.global.locale.value = language;
+      applyLanguage(language);
+      return story();
+    },
+  ],
+  parameters: {
+    layout: "padded",
+    controls: { expanded: true },
+    viewport: {
+      options: {
+        phone: viewport("Phone", 375, 812, "mobile"),
+        tablet: viewport("Tablet", 820, 1180, "tablet"),
+        desktop: viewport("Desktop", 1280, 800, "desktop"),
+        wide: viewport("Wide", 1680, 1050, "desktop"),
+      },
+    },
+    a11y: { test: "error" },
+  },
+};
+
+export default preview;

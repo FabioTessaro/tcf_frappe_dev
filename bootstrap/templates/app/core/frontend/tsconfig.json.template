@@ -25,6 +25,14 @@
       "*": ["./node_modules/*", "./node_modules/@types/*"]
     }
   },
-  "include": ["src/**/*", "tests/**/*", "plugins/**/*", "scripts/**/*", "*.ts"],
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "plugins/**/*",
+    "scripts/**/*",
+    "stories/**/*",
+    ".storybook/**/*",
+    "*.ts"
+  ],
   "exclude": ["node_modules", "coverage", ".cache"]
 }

@@ -18,6 +18,25 @@ export default [
   { ignores: ["**/node_modules/**", "**/coverage/**", "**/.cache/**", "**/dist/**", "**/*.d.ts"] },
   ...shared,
   {
+    // Template layout is Prettier's (the shared configuration: "ESLint does
+    // not format"); eslint-plugin-vue's layout rules contradict it on void
+    // elements and attribute wrapping. Candidates for the platform's
+    // eslint.shared.js.
+    files: ["**/*.vue"],
+    rules: {
+      "vue/html-self-closing": "off",
+      "vue/max-attributes-per-line": "off",
+      "vue/singleline-html-element-content-newline": "off",
+      "vue/multiline-html-element-content-newline": "off",
+      "vue/html-indent": "off",
+      "vue/html-closing-bracket-newline": "off",
+      // vue-tsc checks names in single-file components, as tsc does in .ts
+      // files (where typescript-eslint already turns no-undef off); browser
+      // globals would otherwise need listing.
+      "no-undef": "off",
+    },
+  },
+  {
     files: ["**/*.{ts,vue}"],
     plugins: { boundaries },
     settings: {
@@ -137,6 +156,9 @@ export default [
       "*/frontend/scripts/**",
       "**/*.test.ts",
       "*/frontend/tests/**",
+      "*/frontend/.storybook/**",
+      "*/frontend/stories/**",
+      "**/*.stories.ts",
     ],
     rules: { "boundaries/dependencies": "off" },
   },

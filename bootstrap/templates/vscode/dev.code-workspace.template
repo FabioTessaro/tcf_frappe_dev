@@ -31,6 +31,10 @@
             "**/frappe-bench/env": true,
             "**/frappe-bench/logs": true,
             "**/node_modules": true
-        }
+        },
+        // Docker publishes the service ports (docker-compose.yml): VS Code forwards
+        // nothing on its own, and does not bring back ports from earlier sessions.
+        "remote.autoForwardPorts": false,
+        "remote.restoreForwardedPorts": false
     }
 }

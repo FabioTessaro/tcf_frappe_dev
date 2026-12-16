@@ -34,3 +34,6 @@ The application shell in `src/app/` and core's own features in `src/platform/`.
 - `FE-SHELL-004` The error handler MUST report errors with `trace_id`, show a user-facing fallback,
   and reload the page **once** on a failed lazy chunk load.
 - `FE-SHELL-005` Unknown routes: guests → login; logged-in users → 404 view.
+- `FE-SHELL-006` An app route blocked by the guards (FE-SHELL-002) SHOULD show the 404 view at
+  the requested address, as an unknown route does, so the portal never confirms that an app the
+  user may not open exists.

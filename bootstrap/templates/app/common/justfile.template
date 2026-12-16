@@ -155,14 +155,33 @@ test-backend site="minimal":
     bench --site "$s" set-config allow_tests true
     bench --site "$s" run-tests --app {{ app }}
 
-# End-to-end specs of this app (Playwright, through the core app's configuration)
+# The test site gets its own server on E2E_PORT (default 8001) for the run: `bench serve`
+# answers for the default site whatever the host. E2E_BASE_URL runs the specs elsewhere.
+# The portal must be built (`just build`).
+# End-to-end specs (Playwright, core's configuration) on the seeded full test site (TST-E2E-001)
 test-e2e:
     #!/usr/bin/env bash
     set -euo pipefail
     specs=frontend/tests/e2e/specs
     if [[ -z "$(find "$specs" -name '*.spec.ts' 2>/dev/null)" ]]; then echo "inactive: end-to-end tests — no spec in $specs yet"; exit 0; fi
+    [[ "{{ in_dev_bench }}" == true ]] || { echo "outside a development bench end-to-end tests run at level 2 (platform repository)" >&2; exit 1; }
+    cd "{{ bench }}"
+    s=$(cd sites && find . -maxdepth 1 -type d -name "test.*" -printf '%f\n' | head -n 1)
+    [[ -n "$s" ]] || { echo "no test.<site> in {{ bench }} (./initialize.sh creates it)" >&2; exit 1; }
+    bench --site "$s" execute {{ core }}.sdk.testing.run_seeds
+    url="${E2E_BASE_URL:-}"
+    if [[ -z "$url" ]]; then
+      port="${E2E_PORT:-8001}"
+      # Its own process group: bench starts the server as a child, stopped with it.
+      setsid bench --site "$s" serve --port "$port" --noreload >/dev/null 2>&1 &
+      server=$!
+      trap 'kill -- "-$server" 2>/dev/null || true' EXIT
+      url="http://$s:$port"
+      for _ in $(seq 60); do curl -fsS -o /dev/null "$url/api/method/ping" 2>/dev/null && break; sleep 1; done
+      curl -fsS -o /dev/null "$url/api/method/ping" || { echo "the test site's server did not start on port $port" >&2; exit 1; }
+    fi
     cd "{{ core_frontend }}"
-    PORTAL_APPS_DIR="{{ apps }}" yarn playwright test --project "{{ app }}-*"
+    E2E_BASE_URL="$url" PORTAL_APPS_DIR="{{ apps }}" yarn e2e --project "{{ app }}-*"
 
 # Schema and error-catalog diff against the last release tag (BE-API-032)
 api-diff:

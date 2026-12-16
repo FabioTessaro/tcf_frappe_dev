@@ -1,0 +1,7 @@
+{
+  "//": "Playwright loads the config and the specs with these options (`yarn e2e`): the portal's, without its path mappings. Playwright follows them, and '*' would send @playwright/test to its CommonJS entry.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {}
+  }
+}

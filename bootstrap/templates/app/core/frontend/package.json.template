@@ -14,7 +14,7 @@
     "typecheck": "node scripts/portal.ts typecheck",
     "test": "node scripts/portal.ts test",
     "generate": "node scripts/portal.ts generate",
-    "e2e": "playwright test",
+    "e2e": "playwright test --tsconfig tsconfig.playwright.json",
     "storybook": "storybook dev --port 6006 --host 0.0.0.0 --no-open --ci",
     "build-storybook": "storybook build --output-dir .cache/storybook"
   },

@@ -21,16 +21,18 @@ Bench root: everything below is relative to this file.
 ## Architecture guide — the source of truth
 
 All code in the custom apps MUST follow the **Platform Architecture Guide** in
-`../architecture/` (start at `../architecture/README.md`). It is authoritative:
-where code, comments or habits disagree with it, the guide wins.
+`../platform/guide/` (start at `../platform/guide/README.md`), the `guide/` folder of
+the platform repository checked out by `../new-platform.sh`. It is authoritative:
+where code, comments or habits disagree with it, the guide wins. Changes to the
+guide are pull requests on the platform repository (its ADR in `docs/adr/` there).
 
 Before working:
 
-1. Read `../architecture/README.md` → "Rules for AI agents" and
-   `../architecture/00-foundations/00-how-to-read.md`.
+1. Read `../platform/guide/README.md` → "Rules for AI agents" and
+   `../platform/guide/00-foundations/00-how-to-read.md`.
 2. For a routine change, follow the matching playbook in
-   `../architecture/80-playbooks/` (new feature, new app, new error code, …).
-3. Check `../architecture/90-appendices/open-decisions.md`: areas marked
+   `../platform/guide/80-playbooks/` (new feature, new app, new error code, …).
+3. Check `../platform/guide/90-appendices/open-decisions.md`: areas marked
    **PENDING** or *planned* MUST NOT be implemented beyond the rules written.
 
 Rules to apply while working:
@@ -39,7 +41,7 @@ Rules to apply while working:
 - A **SHOULD** may only be broken with an ADR (`docs/adr/` of the app repo,
   citing the rule ID) — propose it, don't deviate silently.
 - **MAY** is freedom: decide, and stay consistent within the repository.
-- Tools are decided (`../architecture/50-delivery/504-toolchain.md`): don't add
+- Tools are decided (`../platform/guide/50-delivery/504-toolchain.md`): don't add
   alternatives or tools from its "Explicitly not used" list.
 - Not covered by the guide? Solve it inside one feature and flag it as a guide
   candidate; don't invent platform-wide conventions.
@@ -71,8 +73,8 @@ Rules to apply while working:
   have no tooling of their own (FE-COMP-006); their `tsconfig.json` is
   generated for the editor and gitignored.
 - **Platform repository — `/workspace/platform`** (when checked out): release
-  definition (`platform.lock`), CI image, reusable CI workflow and the shared
-  tool configuration. Files that apps copy from it (`ruff.toml`, `mypy.ini`,
+  definition (`platform.lock`), CI image, reusable CI workflow, the shared
+  tool configuration and the architecture guide (`guide/`). Files that apps copy from it (`ruff.toml`, `mypy.ini`,
   `.pre-commit-config.yaml`, …) are changed there, never in the app copies.
 
 ## Never read or edit

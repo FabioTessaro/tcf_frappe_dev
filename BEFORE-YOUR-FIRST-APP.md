@@ -141,6 +141,6 @@ the first run may find problems that were already there. One to keep in mind:
 
 ## More detail
 
-- [Adding a feature app](architecture/80-playbooks/new-feature-app.md)
-- [How the checks work](architecture/50-delivery/501-ci.md)
+- [Adding a feature app](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/80-playbooks/new-feature-app.md)
+- [How the checks work](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/50-delivery/501-ci.md)
 - `platform/docs/adr/0003-upstream-vulnerabilities.md`

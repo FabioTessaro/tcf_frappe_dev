@@ -2,8 +2,9 @@
 
 Thanks for your interest in this repository. It holds the **development
 environment** of the platform (the scripts that prepare a host, configure and
-start the containers and provision a Frappe bench) and the
-[Platform Architecture Guide](architecture/README.md). It has a single
+start the containers and provision a Frappe bench). The
+[Platform Architecture Guide](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/README.md) lives in the platform
+repository. This one has a single
 maintainer, so please keep changes focused and expect some delay in replies.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -15,7 +16,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 | report a security problem | **not an issue**: follow [SECURITY.md](SECURITY.md) |
 | report a bug in a script, template or container setup | an issue here (*Bug report*) |
 | propose a new option, component or script | an issue here (*Feature request*) |
-| change or question a rule of the architecture guide | an issue here (*Architecture guide change*) |
+| change or question a rule of the architecture guide | an issue in the [platform repository](https://github.com/FabioTessaro/tcf_platform/issues/new/choose) (*Architecture guide change*) |
 | change the `platform` repository or a custom app | that repository, not this one (`platform/` and `frappe-bench/apps/*` are separate git repositories) |
 | report a problem in Frappe, ERPNext or another upstream app | the upstream project |
 
@@ -65,27 +66,17 @@ commits work on both sides (see [Git hooks](README.md#git-hooks)).
 
 ### Architecture guide
 
-The guide is the authoritative source of truth for every app built on this
-environment, so changes to it follow its own
-[governance rules](architecture/00-foundations/02-governance.md):
-
-- A change that adds, removes or changes a rule bumps the guide version
-  (major / minor / patch, `FND-GOV-002`) and adds a line to the changelog at
-  the bottom of the governance chapter (`FND-GOV-003`).
-- A proposal is written as an ADR in [`docs/adr/`](docs/adr/README.md) and
-  applied to the guide in the same change (`FND-GOV-010`). Use the
-  [ADR template](architecture/90-appendices/adr-template.md) and add the ADR
-  to the index.
-- A MUST rule cannot be waived by an ADR; change the rule instead
-  (`FND-GOV-005`).
-- `just check-guide` checks that rule IDs are unique and defined and that the
-  links are valid.
+The guide lives in the platform repository, under `guide/`, and changes to it
+are pull requests there, with their ADRs in that repository's `docs/adr/`. Its
+[governance rules](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/00-foundations/02-governance.md) and the
+platform's README (*Changing the guide*) say how.
 
 ### Decisions about this repository
 
 Decisions about the development environment itself (tools, hosting, how the
 scripts behave) are recorded as ADRs in [`docs/adr/`](docs/adr/README.md),
-numbered in order and never renumbered.
+numbered in order and never renumbered. A deviation from a SHOULD rule of the
+guide is recorded there too (`FND-GOV-004`).
 
 ## Licence
 

@@ -1,0 +1,52 @@
+# The guide's website (MkDocs with the Material theme, guide 504): built from
+# guide/ by `just docs` and published to GitHub Pages by CI on main.
+site_name: Platform Architecture Guide
+site_url: https://@@OWNER_LC@@.github.io/@@REPO_NAME@@/
+repo_url: https://github.com/@@OWNER@@/@@REPO_NAME@@
+repo_name: @@OWNER@@/@@REPO_NAME@@
+edit_uri: edit/main/guide/
+docs_dir: guide
+site_dir: dist/site
+strict: true
+
+# The book and the check are tools, not pages.
+exclude_docs: |
+  book/
+  tools/
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.details
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn

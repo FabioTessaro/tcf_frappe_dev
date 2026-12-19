@@ -222,5 +222,16 @@ ask_team_mode() {
   [[ "$TEAM_MODE" == solo || "$TEAM_MODE" == team ]] || ui_die "$TEAM_KEY must be solo or team."
 }
 
-# guide_version — version of the architecture guide in this repository
-guide_version() { sed -n 's/.*\*\*Guide version:\*\* \([0-9.]*\).*/\1/p' "$REPO_ROOT/architecture/README.md" | head -n 1; }
+# guide_version [REF] — version of the architecture guide in ./platform
+# (guide/README.md at git REF there; without REF, the working tree)
+guide_version() {
+  if [[ -n "${1:-}" ]]; then git -C "$REPO_ROOT/platform" show "$1:guide/README.md" 2>/dev/null
+  else cat "$REPO_ROOT/platform/guide/README.md" 2>/dev/null
+  fi | sed -n 's/.*\*\*Guide version:\*\* \([0-9.]*\).*/\1/p' | head -n 1
+}
+
+# latest_guide_tag URL — newest guide-vX.Y.Z tag of a git repository
+latest_guide_tag() {
+  git ls-remote --tags --refs "$1" 'guide-v*' 2>/dev/null | awk -F/ '{print $NF}' \
+    | grep -E '^guide-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 | grep .
+}

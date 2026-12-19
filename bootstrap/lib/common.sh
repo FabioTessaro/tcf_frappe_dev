@@ -34,6 +34,7 @@ CONTAINER_WORKSPACE=/workspace
 settings_load() {
   COMPOSE_PROJECT_NAME="tcf-frappe-dev"; LOG_KEEP=5; SERVICE_WAIT_TIMEOUT=300
   CONTAINER_USER=frappe; CONTAINER_HOME=/home/frappe; VERSION_PICKER_LIMIT=15
+  GUIDE_UPSTREAM_URL=https://github.com/FabioTessaro/tcf_platform
   [[ -f "$SETTINGS_FILE" ]] || return 0
   local line key value
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -42,7 +43,7 @@ settings_load() {
     key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
     value="${value%$'\r'}"; value="${value#\"}"; value="${value%\"}"; value="${value#\'}"; value="${value%\'}"
     case "$key" in
-      COMPOSE_PROJECT_NAME|LOG_KEEP|SERVICE_WAIT_TIMEOUT|CONTAINER_USER|CONTAINER_HOME|VERSION_PICKER_LIMIT)
+      COMPOSE_PROJECT_NAME|LOG_KEEP|SERVICE_WAIT_TIMEOUT|CONTAINER_USER|CONTAINER_HOME|VERSION_PICKER_LIMIT|GUIDE_UPSTREAM_URL)
         printf -v "$key" '%s' "$value" ;;
     esac
   done < "$SETTINGS_FILE"

@@ -7,7 +7,7 @@
 #   tool_fetch NAME DIR   download NAME's latest binary to DIR/NAME
 #                         NAME: gitleaks | lychee | hadolint | just | trivy | gh
 #
-# The tools are the ones decided in architecture/50-delivery/504-toolchain.md.
+# The tools are the ones decided in guide chapter 504 (platform/guide/50-delivery/504-toolchain.md).
 # Versions are not pinned: the development environment follows "latest".
 # -----------------------------------------------------------------------------
 

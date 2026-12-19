@@ -1,7 +1,9 @@
 # Architecture Decision Records
 
-Decisions of this repository, and every deviation from a SHOULD rule of the
-Platform Architecture Guide (rule `FND-GOV-004`).
+Decisions of this repository, every deviation from a SHOULD rule of the
+Platform Architecture Guide (rule `FND-GOV-004`), and the proposals that change
+the guide, which lives here (rule `FND-GOV-010`). Template:
+[guide/90-appendices/adr-template.md](../../guide/90-appendices/adr-template.md).
 
 - One file per decision: `NNNN-<slug>.md`, numbered in order, never renumbered.
 - An ADR cannot override a MUST rule of the guide: change the guide instead.

@@ -4,10 +4,13 @@ Targets Platform Architecture Guide @@GUIDE_VERSION@@.
 
 The **platform repository**: it defines what a platform release is and how it is
 built, checked, released and deployed (guide chapter 500). Apps live in their own
-repositories; this one holds what they share.
+repositories; this one holds what they share, including the
+[Platform Architecture Guide](guide/README.md) itself.
 
 | Path | Holds |
 |---|---|
+| `guide/` | The Platform Architecture Guide: chapters, its check (`tools/`) and the PDF/EPUB book (`book/`) |
+| `mkdocs.yml` | The guide's website (MkDocs, Material theme) |
 | `platform.lock` | Frappe and every app, with repository URL, tag and commit SHA: the definition of a platform release |
 | `ci-image/` | The CI container image every repository's CI runs in (pinned tools) |
 | `shared-config/` | Tool configuration copied into every repository by `just sync-config` (DEL-TOOL-003) |
@@ -17,11 +20,12 @@ repositories; this one holds what they share.
 | `.github/workflows/cd-release.yml` | CD · Platform · Release: promotes the release candidate of `main`'s HEAD to the version tag (no rebuild), after a fresh scan; notes and git tag (manual) |
 | `.github/workflows/cd-deploy.yml` | CD · Platform · Deploy: deploys a release to staging or production (manual, approved) |
 | `.github/workflows/cd-rollback.yml` | CD · Platform · Rollback: returns an environment to the version before its last deploy (manual, approved) |
+| `.github/workflows/cd-guide.yml` | CD · Guide · Tag & publish site: after level 1 passes on `main`, tags a new guide version `guide-vX.Y.Z` and publishes the website to GitHub Pages |
 | `.github/workflows/ops-renovate.yml` | Ops · All repos · Dependency updates (Renovate): weekly, for every repository of the owner |
 | `docker/`, `compose/` | Production image and the production / end-to-end compose files |
 | `deploy/host/` | `backup.sh` and `restore.sh`, copied to the deploy host by each deploy (placeholders: not implemented yet) |
 | `tools/` | The Python behind the recipes (lock handling, platform contracts) |
-| `docs/adr/` | Decisions of this repository |
+| `docs/adr/` | Decisions of this repository and the guide's ADRs |
 
 ## Working on it
 
@@ -39,6 +43,21 @@ with `docker run`; build it once with `just ci-image-build`.
 just                 # list the recipes
 just ci              # this repository's checks
 just level2          # build the platform image and run the level-2 checks
+```
+
+## Changing the guide
+
+A guide change is a pull request here (FND-GOV-003): write its ADR in
+`docs/adr/` (FND-GOV-010), edit `guide/`, raise the version in
+`guide/README.md` (FND-GOV-002) and add the changelog row in
+`guide/00-foundations/02-governance.md`. `just ci` checks rule IDs and links
+(`just check-guide`) and builds the website strictly (`just docs`). Once the
+change reaches `main`, CI tags the new version `guide-vX.Y.Z` and publishes
+the website: <https://@@OWNER_LC@@.github.io/@@REPO_NAME@@/>.
+
+```bash
+just docs-serve      # the website with live reload, http://localhost:8000 (host)
+just book            # PDF and EPUB → guide/book/dist/ (host, Docker)
 ```
 
 ## Adding an app
@@ -66,6 +85,7 @@ nothing to act on. They print `inactive: <reason>` and pass instead of failing
 
 `new-platform.sh` applies what the GitHub plan allows and lists the rest. Check:
 
+- Pages: **Settings → Pages → Source: GitHub Actions** (the guide's website);
 - the CI image package `ghcr.io/@@OWNER_LC@@/ci` is **public** (it holds only public
   tools), so every repository's CI can pull it;
 - Actions access: repositories of `@@OWNER@@` may use this repository's workflows;

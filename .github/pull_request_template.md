@@ -13,7 +13,6 @@
 
 - [ ] Scripts or `bootstrap/` libraries
 - [ ] Templates (`bootstrap/templates/`)
-- [ ] Architecture guide (`architecture/`)
 - [ ] ADR (`docs/adr/`)
 - [ ] Other documentation or repository configuration
 
@@ -32,6 +31,5 @@ Tick what applies; explain any unticked item.
 - [ ] New or changed options are in `--help` and the README
 - [ ] Generated files were changed through their template in `bootstrap/templates/`
 - [ ] No secrets, personal data or real records in code, templates, logs or screenshots
-- [ ] Guide changed? Version bumped and changelog line added (FND-GOV-002, FND-GOV-003); `just check-guide` passes
 - [ ] Decision made or SHOULD rule deviated from? ADR added and listed in `docs/adr/README.md` (FND-GOV-004)
 - [ ] Breaking change (existing `.env`, environments or scaffolded repositories need manual steps)? Marked `!` in the title, with the steps described above

@@ -1,0 +1,57 @@
+# The guide's website and release tags (guide 500, FND-GOV-006). After level 1
+# passes on main (so the CI image of that commit is published): tag the guide
+# version if it is new (`guide-vX.Y.Z`), build the MkDocs site and publish it to
+# GitHub Pages. Trigger only: every step is a `just` recipe
+# (DEL-CI-002); actions are plumbing pinned to a commit SHA (DEL-CI-007).
+name: "CD · Guide · Tag & publish site"
+
+on:
+  workflow_run:
+    workflows: ["CI · Platform · L1 checks & CI image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the guide-vX.Y.Z tag
+    container:
+      image: ghcr.io/@@OWNER_LC@@/ci:@@CI_TAG@@
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      options: --user root
+    steps:
+      - uses: actions/checkout@@@CHECKOUT_SHA@@ # @@CHECKOUT_TAG@@
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - if: github.ref == 'refs/heads/main'
+        run: just tag-guide
+      - run: just docs
+      - uses: actions/upload-pages-artifact@@@UPLOAD_PAGES_SHA@@ # @@UPLOAD_PAGES_TAG@@
+        with:
+          path: dist/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@@@DEPLOY_PAGES_SHA@@ # @@DEPLOY_PAGES_TAG@@

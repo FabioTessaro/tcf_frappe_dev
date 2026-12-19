@@ -102,7 +102,11 @@ class TestDenials(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyp
 
 class TestChainJob(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
     def test_sec_aud_006_the_nightly_check_logs_the_outcome(self) -> None:
-        with captured_log("@@APP@@.audit") as lines:
+        # A fresh site may have no stream yet: give the job one.
+        with (
+            captured_log("@@APP@@.audit") as lines,
+            patch("frappe.get_all", return_value=["t_stream"]),
+        ):
             with patch.object(service, "verify", return_value=None):
                 jobs.verify_chains()
             with patch.object(service, "verify", return_value=7):

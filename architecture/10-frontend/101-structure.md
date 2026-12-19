@@ -82,7 +82,11 @@ A part that is exported, or used by two components, is a component with its own 
 - `FE-STR-009` Features SHOULD use the shared layer's behaviour instead of their own: overlays
   (focus, stacking, dismissal), drag and drop (pointer-based, so touch and keyboard work alike;
   not HTML drag and drop), swipe and zoom, and the image viewer, the one way to show an image
-  large. Pull to refresh is always paired with a visible refresh control.
+  large. Pull to refresh is always paired with a visible refresh control. Lists that page,
+  sort or filter on the server use the shared tables and views in lazy mode, which send the sdk
+  list query (BE-API-034).
+- `FE-STR-010` Shared components MUST NOT change the data they are given: they emit the change
+  (a new value, a moved row, a new tree structure) and the owner applies it.
 
 ## Shared layer contents
 

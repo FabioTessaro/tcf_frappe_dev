@@ -48,3 +48,8 @@ The application shell in `src/app/` and core's own features in `src/platform/`.
   the password through core's auth endpoint (BE-API-022) and shows the password policy's feedback
   in the portal language. Frappe's own `/update-password` page stays for Desk-only flows. An
   invalid or expired key shows one message for both cases and a way to ask for a new email.
+- `FE-SHELL-011` **Password managers.** Every page that signs in or sets a password MUST work
+  with the browser's password manager: a real `<form>` submitted by its button, the account as
+  an `autocomplete="username"` field (hidden when it is not typed, as on the set-password page),
+  `current-password` or `new-password` on the password fields, and a full page load after
+  success, so browsers offer to fill and to save the credentials.

@@ -41,7 +41,12 @@ ORDER = {
         "new-language-or-script.md",
         "covering-a-new-norm.md",
     ],
-    "90-appendices": ["open-decisions.md", "adr-template.md", "reference-deployment.md"],
+    "90-appendices": [
+        "open-decisions.md",
+        "adr-template.md",
+        "reference-deployment.md",
+        "logging-explained.md",
+    ],
 }
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")

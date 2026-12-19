@@ -1,0 +1,62 @@
+"""The account's preference store (FE-SDK-004)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.sdk import preferences
+from @@APP@@.sdk.testing import make_user
+
+
+class TestPreferences(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        self.user = make_user("preferences@example.com")
+        self.other = make_user("preferences-other@example.com")
+        # Writes of earlier tests stay until the class ends: start each test empty.
+        for user in (self.user, self.other):
+            preferences.set_many(dict.fromkeys(preferences.all_for(user)), user=user)
+
+    def test_fe_sdk_004_values_round_trip_per_user(self) -> None:
+        preferences.set(
+            "@@APP@@.table.parts", {"order": ["a", "b"], "widths": {"a": 120}}, user=self.user
+        )
+        self.assertEqual(
+            preferences.get("@@APP@@.table.parts", user=self.user),
+            {"order": ["a", "b"], "widths": {"a": 120}},
+        )
+        self.assertIsNone(preferences.get("@@APP@@.table.parts", user=self.other))
+        self.assertEqual(preferences.get("@@APP@@.table.other", "x", user=self.user), "x")
+
+    def test_fe_sdk_004_all_returns_only_the_users_preferences(self) -> None:
+        preferences.set_many({"@@APP@@.a.b": 1, "@@APP@@.a.c": [True]}, user=self.user)
+        frappe.defaults.set_user_default("not_a_preference", "1", user=self.user)
+        self.assertEqual(
+            preferences.all_for(self.user), {"@@APP@@.a.b": 1, "@@APP@@.a.c": [True]}
+        )
+
+    def test_fe_sdk_004_none_removes_a_preference(self) -> None:
+        preferences.set("@@APP@@.a.b", 1, user=self.user)
+        preferences.set("@@APP@@.a.b", None, user=self.user)
+        self.assertEqual(preferences.all_for(self.user), {})
+
+    def test_fe_sdk_004_keys_are_namespaced_by_app_and_feature(self) -> None:
+        for key in ("recent", "@@APP@@.recent", "ABC.a.b", "@@APP@@..b", "@@APP@@.a.b c"):
+            with self.subTest(key=key), self.assertRaises(preferences.PreferenceError):
+                preferences.set(key, 1, user=self.user)
+
+    def test_fe_sdk_004_a_refused_batch_changes_nothing(self) -> None:
+        big = "x" * (preferences.VALUE_MAX + 1)
+        with self.assertRaises(preferences.PreferenceError):
+            preferences.set_many({"@@APP@@.a.b": 1, "@@APP@@.a.c": big}, user=self.user)
+        self.assertEqual(preferences.all_for(self.user), {})
+
+    def test_fe_sdk_004_the_number_of_preferences_is_bounded(self) -> None:
+        values = {f"@@APP@@.many.k{i}": i for i in range(preferences.KEYS_MAX)}
+        preferences.set_many(values, user=self.user)
+        with self.assertRaises(preferences.PreferenceError):
+            preferences.set("@@APP@@.many.extra", 1, user=self.user)
+        # Replacing one is fine at the limit.
+        preferences.set_many({"@@APP@@.many.k0": None, "@@APP@@.many.extra": 1}, user=self.user)
+
+    def test_fe_sdk_004_guests_have_no_preferences(self) -> None:
+        with self.set_user("Guest"), self.assertRaises(preferences.PreferenceError):
+            preferences.all_for()

@@ -1,0 +1,352 @@
+# The core app template, file by file (bootstrap/lib/core_template.py):
+#   copy  PATH                        framework: `just sync-core-template` copies it
+#   adapt PATH TEMPLATE FINGERPRINT   framework that touches project code: the
+#                                     template keeps its own version
+#   skip  GLOB                        the project's own: not in the template
+#   own   TEMPLATE                    template only: blank places for the project
+# The test: a second project, with another business, brand and languages,
+# keeps a framework file unchanged. Anything the guide requires of every core
+# app is framework too. __APP__ is the core app's package.
+
+# --- Repository --------------------------------------------------------------
+# Shared configuration (copied from the platform by new-app.sh and
+# `just sync-config`), the licence and the lockfiles (written when scaffolding).
+skip .editorconfig
+skip .markdownlint-cli2.yaml
+skip .pre-commit-config.yaml
+skip .github/pull_request_template.md
+skip ruff.toml
+skip mypy.ini
+skip frontend/.prettierrc.json
+skip frontend/eslint.shared.js
+skip frontend/stylelint.shared.js
+skip LICENSE
+skip uv.lock
+skip frontend/yarn.lock
+adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 39b8d5eb1c9b
+adapt .gitignore common/.gitignore.template 1fb81460750e
+adapt README.md common/README.md.template 7cb137086d2a
+adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
+adapt justfile common/justfile.template c315f7aade50
+adapt pyproject.toml common/pyproject.toml.template 49308b81404b
+adapt renovate.json common/renovate.json.template 6fe87ef39a47
+adapt package.json core/package.json.template 1159594465f6
+adapt docs/conformance.md common/docs/conformance.md.template 9863220f100a
+adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
+adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template c0069114e1b5
+adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
+adapt docs/adr/0005-core-request-hooks.md core/docs/adr/0003-core-request-hooks.md.template 1d9fd232ff47
+# The project's decisions: the component library, its texts, reset links.
+skip docs/adr/0003-component-library.md
+skip docs/adr/0004-component-localisation.md
+skip docs/adr/0006-set-password-links.md
+
+# --- Backend: the app package ------------------------------------------------
+adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
+adapt __APP__/hooks.py common/__APP__/hooks.py.template f57aaface9a9
+adapt __APP__/modules.txt common/__APP__/modules.txt.template 98943a329db7
+adapt __APP__/patches.txt common/__APP__/patches.txt.template 8ba1ad8f89b2
+adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 0a333087acd3
+skip __APP__/locale/*.po
+copy __APP__/public/.gitkeep
+copy __APP__/interface/__init__.py
+copy __APP__/interface/settings.py
+adapt __APP__/www/portal.py core/__APP__/www/portal.py.template ade3c8036c1a
+copy __APP__/www/__init__.py
+
+# The backend sdk (guide 202).
+copy __APP__/sdk/__init__.py
+copy __APP__/sdk/api.py
+copy __APP__/sdk/apps.py
+copy __APP__/sdk/audit.py
+copy __APP__/sdk/boot.py
+copy __APP__/sdk/errors.py
+copy __APP__/sdk/errors_export.py
+copy __APP__/sdk/logging.py
+copy __APP__/sdk/preferences.py
+copy __APP__/sdk/roles.py
+copy __APP__/sdk/schemas_export.py
+copy __APP__/sdk/settings.py
+copy __APP__/sdk/testing.py
+copy __APP__/sdk/test_api.py
+copy __APP__/sdk/test_apps.py
+copy __APP__/sdk/test_boot.py
+copy __APP__/sdk/test_errors.py
+copy __APP__/sdk/test_logging.py
+copy __APP__/sdk/test_preferences.py
+copy __APP__/sdk/test_schemas_export.py
+copy __APP__/sdk/test_testing.py
+
+# Request hooks, core settings (ADR 0005 of the core app).
+copy __APP__/__APP___shared/__init__.py
+copy __APP__/__APP___shared/doctype/__init__.py
+copy __APP__/__APP___shared/doctype/core_settings/__init__.py
+copy __APP__/__APP___shared/doctype/core_settings/core_settings.json
+copy __APP__/__APP___shared/doctype/core_settings/core_settings.py
+copy __APP__/__APP___shared/events.py
+copy __APP__/__APP___shared/requests.py
+copy __APP__/__APP___shared/tests/__init__.py
+copy __APP__/__APP___shared/tests/test_requests.py
+copy __APP__/__APP___shared/tests/test_settings.py
+copy __APP__/__APP___shared/tests/test_structure.py
+adapt __APP__/__APP___shared/tests/test_portal_page.py core/__APP__/__APP___shared/tests/test_portal_page.py.template 595003b3d1c6
+
+# The audit trail (guide 302).
+copy __APP__/audit/__init__.py
+copy __APP__/audit/constants.py
+copy __APP__/audit/doctype/__init__.py
+copy __APP__/audit/doctype/audit_event/__init__.py
+copy __APP__/audit/doctype/audit_event/audit_event.json
+copy __APP__/audit/doctype/audit_event/audit_event.py
+copy __APP__/audit/doctype/audit_stream/__init__.py
+copy __APP__/audit/doctype/audit_stream/audit_stream.json
+copy __APP__/audit/doctype/audit_stream/audit_stream.py
+copy __APP__/audit/errors.py
+copy __APP__/audit/events.py
+copy __APP__/audit/patches/__init__.py
+copy __APP__/audit/patches/create_auditor_role.py
+copy __APP__/audit/service.py
+copy __APP__/audit/tests/__init__.py
+copy __APP__/audit/tests/test_service.py
+
+# The account: language and preferences of the signed-in user. The languages
+# themselves are the project's (English only in the template).
+copy __APP__/account/__init__.py
+copy __APP__/account/api.py
+adapt __APP__/account/constants.py core/__APP__/account/constants.py.template 5e95d80db19b
+copy __APP__/account/errors.py
+copy __APP__/account/patches/__init__.py
+copy __APP__/account/patches/enable_portal_languages.py
+copy __APP__/account/queries.py
+copy __APP__/account/schemas.py
+copy __APP__/account/service.py
+copy __APP__/account/tests/__init__.py
+copy __APP__/account/tests/test_api.py
+copy __APP__/account/tests/test_languages.py
+skip __APP__/account/seed.py
+skip __APP__/account/tests/test_seed.py
+
+# Security baseline (SEC-BASE-002, SEC-RATE-004): the guide's minimums as
+# defaults. Sign-in, reset links and their endpoints are the project's.
+copy __APP__/auth/__init__.py
+copy __APP__/auth/constants.py
+copy __APP__/auth/patches/__init__.py
+copy __APP__/auth/patches/apply_security_settings.py
+copy __APP__/auth/tests/__init__.py
+copy __APP__/auth/tests/test_security_settings.py
+skip __APP__/auth/api.py
+skip __APP__/auth/errors.py
+skip __APP__/auth/schemas.py
+skip __APP__/auth/service.py
+skip __APP__/auth/tests/test_api.py
+skip __APP__/auth/tests/test_service.py
+skip __APP__/launcher/**
+
+# --- Frontend: toolchain ------------------------------------------------------
+adapt frontend/package.json core/frontend/package.json.template 38574bc53579
+copy frontend/.prettierignore
+copy frontend/.storybook/main.ts
+adapt frontend/.storybook/preview.ts core/frontend/.storybook/preview.ts.template 9f7aa2004573
+copy frontend/eslint.config.js
+copy frontend/stylelint.config.js
+copy frontend/postcss.config.js
+copy frontend/tailwind.config.ts
+adapt frontend/tailwind.preset.ts core/frontend/tailwind.preset.ts.template 897fa00f75e7
+copy frontend/playwright.config.ts
+copy frontend/tsconfig.json
+copy frontend/tsconfig.playwright.json
+copy frontend/vite.config.ts
+copy frontend/vitest.config.ts
+adapt frontend/index.html core/frontend/index.html.template f08b445ddd5b
+adapt frontend/icons.json core/frontend/icons.json.template 4b58a5be8bb8
+copy frontend/scripts/portal.ts
+copy frontend/plugins/apps.ts
+copy frontend/plugins/copy-index-html.ts
+copy frontend/plugins/dev-portal-page.test.ts
+copy frontend/plugins/dev-portal-page.ts
+copy frontend/plugins/discover-apps.ts
+copy frontend/plugins/emit-shared-assets.ts
+copy frontend/plugins/subset-font.d.ts
+# Brand, fonts, the icon set's variant, images and favicons: the project's.
+skip frontend/public/**
+skip frontend/src/assets/**
+own core/frontend/src/assets/brand/.gitkeep.template
+own core/frontend/src/assets/fonts/.gitkeep.template
+own core/frontend/src/assets/icons/.gitkeep.template
+own core/frontend/src/assets/images/.gitkeep.template
+
+# --- Frontend: shell -----------------------------------------------------------
+copy frontend/src/env.d.ts
+copy frontend/src/registry.d.ts
+copy frontend/src/app/main.ts
+adapt frontend/src/app/App.vue core/frontend/src/app/App.vue.template 9ecaf369df3d
+copy frontend/src/app/providers/app-registry.ts
+copy frontend/src/app/providers/client.ts
+copy frontend/src/app/providers/client.test.ts
+copy frontend/src/app/providers/error-handler.ts
+copy frontend/src/app/providers/error-handler.test.ts
+copy frontend/src/app/providers/i18n.ts
+copy frontend/src/app/providers/i18n.test.ts
+adapt frontend/src/app/providers/index.ts core/frontend/src/app/providers/index.ts.template 39a45eb2f2d3
+copy frontend/src/app/providers/language.ts
+copy frontend/src/app/providers/pinia.ts
+copy frontend/src/app/providers/preferences.ts
+copy frontend/src/app/providers/preferences.test.ts
+copy frontend/src/app/router/guards.ts
+copy frontend/src/app/router/guards.test.ts
+copy frontend/src/app/router/index.ts
+copy frontend/src/app/router/register-apps.ts
+copy frontend/src/app/router/register-apps.test.ts
+adapt frontend/src/app/router/routes.ts core/frontend/src/app/router/routes.ts.template b40721320363
+adapt frontend/src/app/router/routes.test.ts core/frontend/src/app/router/routes.test.ts.template 595a57ebca6a
+copy frontend/src/app/layouts/AppShellLayout/AppShellLayout.vue
+copy frontend/src/app/layouts/AppShellLayout/AppShellLayout.test.ts
+copy frontend/src/app/layouts/AppShellLayout/index.ts
+skip frontend/src/app/layouts/AuthLayout/**
+skip frontend/src/app/layouts/LauncherLayout/**
+
+# The pages: the project's. The template keeps a sign-in route that hands
+# over to Frappe's /login, a blank home ("launcher") and the not-found page,
+# the targets of the login wall and of the router's catch-all.
+skip frontend/src/platform/auth/**
+skip frontend/src/platform/launcher/**
+own core/frontend/src/platform/auth/index.ts.template
+own core/frontend/src/platform/auth/routes.ts.template
+own core/frontend/src/platform/auth/locales/en.json.template
+own core/frontend/src/platform/auth/views/LoginView/LoginView.vue.template
+own core/frontend/src/platform/auth/views/LoginView/LoginView.test.ts.template
+own core/frontend/src/platform/auth/views/LoginView/index.ts.template
+own core/frontend/src/platform/launcher/index.ts.template
+own core/frontend/src/platform/launcher/routes.ts.template
+own core/frontend/src/platform/launcher/locales/en.json.template
+own core/frontend/src/platform/launcher/views/LauncherView/LauncherView.vue.template
+own core/frontend/src/platform/launcher/views/LauncherView/LauncherView.test.ts.template
+own core/frontend/src/platform/launcher/views/LauncherView/index.ts.template
+own core/frontend/src/platform/launcher/views/NotFoundView/NotFoundView.vue.template
+own core/frontend/src/platform/launcher/views/NotFoundView/NotFoundView.test.ts.template
+own core/frontend/src/platform/launcher/views/NotFoundView/index.ts.template
+copy frontend/src/platform/account/index.ts
+copy frontend/src/platform/account/api/account.api.ts
+copy frontend/src/platform/account/api/account.api.test.ts
+copy frontend/src/platform/account/api/account.api.types.ts
+
+# --- Frontend: sdk and shared --------------------------------------------------
+copy frontend/src/sdk/define-app.ts
+copy frontend/src/sdk/index.ts
+copy frontend/src/sdk/manifest.types.ts
+copy frontend/src/sdk/nav.types.ts
+copy frontend/src/sdk/permissions.ts
+copy frontend/src/sdk/permissions.test.ts
+copy frontend/src/sdk/preferences.ts
+copy frontend/src/sdk/preferences.test.ts
+copy frontend/src/sdk/route-meta.types.ts
+copy frontend/src/shared/frappe/call.ts
+copy frontend/src/shared/frappe/client.ts
+copy frontend/src/shared/frappe/client.test.ts
+copy frontend/src/shared/frappe/errors.ts
+copy frontend/src/shared/frappe/errors.test.ts
+copy frontend/src/shared/frappe/index.ts
+copy frontend/src/shared/frappe/session.ts
+copy frontend/src/shared/frappe/session.test.ts
+copy frontend/src/shared/frappe/types.ts
+# Generated from the framework's error codes only.
+adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template 30427796563c
+adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template d8dbf7d0ee0f
+adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 84e068827454
+copy frontend/src/shared/i18n/apply-language.ts
+copy frontend/src/shared/i18n/apply-language.test.ts
+copy frontend/src/shared/i18n/index.ts
+adapt frontend/src/shared/i18n/languages.ts core/frontend/src/shared/i18n/languages.ts.template 7443138e2bec
+copy frontend/src/shared/i18n/languages.test.ts
+copy frontend/src/shared/i18n/merge-locales.ts
+copy frontend/src/shared/i18n/merge-locales.test.ts
+copy frontend/src/shared/i18n/plural.ts
+copy frontend/src/shared/i18n/plural.test.ts
+copy frontend/src/shared/i18n/text-overrides.ts
+adapt frontend/src/shared/i18n/locales/en.json core/frontend/src/shared/i18n/locales/en.json.template ac6bdac8fcf7
+skip frontend/src/shared/i18n/locales/*.json
+copy frontend/src/shared/constants/.gitkeep
+adapt frontend/src/shared/constants/breakpoints.ts core/frontend/src/shared/constants/breakpoints.ts.template ac3aa1c3ebda
+copy frontend/src/shared/constants/index.ts
+copy frontend/src/shared/constants/storage-keys.ts
+# Non-visual helpers; the rest serve the component library.
+adapt frontend/src/shared/composables/index.ts core/frontend/src/shared/composables/index.ts.template 20f3f207a258
+copy frontend/src/shared/composables/.gitkeep
+copy frontend/src/shared/composables/useAnnouncer.ts
+copy frontend/src/shared/composables/useAnnouncer.test.ts
+copy frontend/src/shared/composables/useDevice.ts
+copy frontend/src/shared/composables/useDevice.test.ts
+copy frontend/src/shared/composables/useMediaQuery.ts
+copy frontend/src/shared/composables/useMediaQuery.test.ts
+copy frontend/src/shared/composables/usePlatform.ts
+copy frontend/src/shared/composables/usePlatform.test.ts
+copy frontend/src/shared/composables/usePreference.ts
+copy frontend/src/shared/composables/usePreference.test.ts
+copy frontend/src/shared/composables/useReducedMotion.ts
+copy frontend/src/shared/composables/useTexts.ts
+copy frontend/src/shared/composables/useTexts.test.ts
+copy frontend/src/shared/composables/useToast.ts
+copy frontend/src/shared/composables/useToast.test.ts
+skip frontend/src/shared/composables/*
+adapt frontend/src/shared/utils/index.ts core/frontend/src/shared/utils/index.ts.template e432a25a88bc
+copy frontend/src/shared/utils/datetime.ts
+copy frontend/src/shared/utils/datetime.test.ts
+copy frontend/src/shared/utils/number.ts
+copy frontend/src/shared/utils/number.test.ts
+copy frontend/src/shared/utils/redirect.ts
+copy frontend/src/shared/utils/redirect.test.ts
+skip frontend/src/shared/utils/*
+skip frontend/src/shared/directives/**
+own core/frontend/src/shared/directives/.gitkeep.template
+skip frontend/src/shared/stores/**
+own core/frontend/src/shared/stores/.gitkeep.template
+copy frontend/src/shared/types/.gitkeep
+skip frontend/src/shared/components/**
+own core/frontend/src/shared/components/.gitkeep.template
+skip frontend/stories/**
+own core/frontend/stories/.gitkeep
+
+# Styles: tokens, themes, typography and fonts are the project's. The template
+# keeps the skeleton the build and Stylelint expect, empty.
+skip frontend/src/styles/**
+own core/frontend/src/styles/abstracts/_functions.scss.template
+own core/frontend/src/styles/abstracts/_index.scss.template
+own core/frontend/src/styles/abstracts/_mixins.scss.template
+own core/frontend/src/styles/abstracts/_variables.scss.template
+own core/frontend/src/styles/base/_elements.scss.template
+own core/frontend/src/styles/base/_reset.scss.template
+own core/frontend/src/styles/main.scss.template
+own core/frontend/src/styles/tailwind.css.template
+own core/frontend/src/styles/themes/_app-themable.scss.template
+own core/frontend/src/styles/themes/_dark.scss.template
+own core/frontend/src/styles/themes/_light.scss.template
+own core/frontend/src/styles/themes/_tokens.scss.template
+own core/frontend/src/styles/typography/_index.scss.template
+own core/frontend/src/styles/vendor/_third-party-overrides.scss.template
+
+# --- Frontend: tests -----------------------------------------------------------
+copy frontend/tests/setup.ts
+copy frontend/tests/axe.d.ts
+copy frontend/tests/contract/component-folders.test.ts
+copy frontend/tests/contract/locales-parity.test.ts
+copy frontend/tests/contract/manifests.test.ts
+copy frontend/tests/contract/texts.test.ts
+# Checks of the project's style system and icon set.
+skip frontend/tests/contract/icons.test.ts
+skip frontend/tests/contract/tokens.test.ts
+skip frontend/tests/contract/typography.test.ts
+copy frontend/tests/mocks/server.ts
+adapt frontend/tests/mocks/handlers/index.ts core/frontend/tests/mocks/handlers/index.ts.template 0dc109221e0c
+copy frontend/tests/mocks/fixtures/.gitkeep
+skip frontend/tests/mocks/fixtures/*
+skip frontend/tests/mocks/handlers/*
+copy frontend/tests/utils/render.ts
+copy frontend/tests/utils/texts.ts
+copy frontend/tests/utils/portal.ts
+skip frontend/tests/utils/*
+copy frontend/tests/integration/role-guard.test.ts
+skip frontend/tests/integration/**
+copy frontend/tests/e2e/fixtures/axe.ts
+skip frontend/tests/e2e/**
+own core/frontend/tests/e2e/pages/.gitkeep.template
+own core/frontend/tests/e2e/specs/portal.spec.ts.template

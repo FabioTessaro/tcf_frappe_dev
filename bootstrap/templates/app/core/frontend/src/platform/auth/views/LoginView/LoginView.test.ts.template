@@ -1,10 +1,38 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
+
+import { render } from "@tests/utils/render";
+
+import en from "../../locales/en.json";
 
 import LoginView from "./LoginView.vue";
 
-describe("LoginView", () => {
-  it("renders", () => {
-    expect(mount(LoginView).exists()).toBe(true);
+enableAutoUnmount(afterEach);
+
+async function mountView(path: string, go: (url: string) => void) {
+  const router = createRouter({
+    history: createMemoryHistory("/portal"),
+    routes: [{ path: "/login", name: "login", component: LoginView }],
+  });
+  await router.push(path);
+  await router.isReady();
+  return render(LoginView, { props: { go }, global: { plugins: [router] } }, en);
+}
+
+describe("LoginView (placeholder: Frappe's sign-in page)", () => {
+  it("hands over to /login, returning to the remembered page (FE-SHELL-003)", async () => {
+    const go = vi.fn();
+    const wrapper = await mountView("/login?redirect=%2Fhr%2Fleave%3Ftab%3D1", go);
+    const href = "/login?redirect-to=%2Fportal%2Fhr%2Fleave%3Ftab%3D1";
+    expect(go).toHaveBeenCalledWith(href);
+    expect(wrapper.get("a").attributes("href")).toBe(href);
+    expect(wrapper.get("h1").text()).toBe(en.@@APP@@.auth.login.title);
+  });
+
+  it("refuses a destination outside the portal (SYS-ACC-003)", async () => {
+    const go = vi.fn();
+    await mountView("/login?redirect=%2F%2Fevil.example", go);
+    expect(go).toHaveBeenCalledWith("/login?redirect-to=%2Fportal%2F");
   });
 });

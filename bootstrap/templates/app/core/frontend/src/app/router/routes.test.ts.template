@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
+
+import { catchAllRoute, coreRoutes } from "./routes";
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [...coreRoutes, catchAllRoute],
+});
+
+describe("core routes", () => {
+  it.each([
+    ["/", "launcher"],
+    ["/login", "login"],
+    ["/nowhere", "not-found"],
+  ])("%s is %s", (path, name) => {
+    expect(router.resolve(path).name).toBe(name);
+  });
+});

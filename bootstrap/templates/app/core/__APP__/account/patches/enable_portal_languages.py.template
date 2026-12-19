@@ -1,0 +1,18 @@
+"""Enable the portal's languages on the site, so the language menus offer them.
+
+The portal offers the languages that are enabled on the site and that it has strings for
+(sdk/boot.py: available_languages). Other languages are left as they are.
+
+Runs on install (hooks.py: after_install) and once on existing sites (patches.txt).
+"""
+
+import frappe
+
+from @@APP@@.account.constants import PORTAL_LANGUAGES
+
+
+def execute() -> None:
+    for code in PORTAL_LANGUAGES:
+        if frappe.db.exists("Language", code):
+            frappe.db.set_value("Language", code, "enabled", 1, update_modified=False)
+    frappe.clear_cache()

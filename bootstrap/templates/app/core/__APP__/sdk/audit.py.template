@@ -1,0 +1,46 @@
+"""Audit trail helpers for every app (guide 302, guide 202 `sdk.audit`).
+
+    audit("approved", doc, reason="…", level=2)
+
+records a business action in the current transaction (SEC-AUD-003). Data changes and security
+events are captured by core itself.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from frappe.model.document import Document
+
+from @@APP@@.audit import service
+from @@APP@@.audit.constants import Category
+
+
+def audit(
+    event: str,
+    doc: Document | None = None,
+    *,
+    reason: str | None = None,
+    category: Category = "action",
+    **data: Any,
+) -> str:
+    """Record EVENT about DOC (optional) with REASON and extra DATA; return the event name."""
+    return service.record(event, category=category, doc=doc, reason=reason, data=data or None)
+
+
+def configuration_change(doc: Document, reason: str | None = None) -> str:
+    """Record a change of configuration DOC with its field-level diff (SEC-AUD-001)."""
+    return service.record(
+        "changed", category="configuration", doc=doc, reason=reason, changes=service.diff(doc)
+    )
+
+
+def record_deploy(version: str, actor: str) -> str:
+    """Record a platform deploy or rollback; every deploy calls it (DEL-CD-003, step 8):
+
+    bench --site all execute @@APP@@.sdk.audit.record_deploy \\
+        --kwargs "{'version': …, 'actor': …}"
+    """
+    return service.record(
+        "deployed", category="configuration", data={"version": version, "actor": actor}
+    )

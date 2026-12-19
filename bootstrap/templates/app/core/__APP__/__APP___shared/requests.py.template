@@ -1,0 +1,149 @@
+"""Request hooks of the core app (ADR 0005): trace ids, the request guard, response headers.
+
+- `before_request`: takes the client's `X-Trace-Id` or creates one (SYS-LIFE-001), then the
+  request guard (SEC-MOD-020).
+- `guard` also runs as an auth hook: Frappe authenticates API keys and tokens after the
+  before_request hooks, so service accounts are only known there.
+- `after_request`: `X-Trace-Id`, `X-Build-Id` (CT-BOOT-003) and the security headers
+  (SEC-BASE-007) on every response; Frappe's own errors in the error envelope for the
+  platform's clients (CT-ERR-001).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+import frappe
+from werkzeug.exceptions import Forbidden  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.sdk.api import registry
+from @@APP@@.sdk.boot import build_id
+from @@APP@@.sdk.errors import AppError, CoreErrors
+from @@APP@@.sdk.logging import TRACE_HEADER, set_trace_id, trace_id
+
+PORTAL_PATH = "/portal"
+
+# Frappe endpoints external users need besides the sdk-declared methods (SEC-MOD-020): login
+# and logout, and the two calls the socket.io server makes with the user's cookie.
+AUTH_AND_REALTIME = frozenset(
+    {
+        "login",
+        "logout",
+        "frappe.realtime.get_user_info",
+        "frappe.realtime.has_permission",
+    }
+)
+
+_METHOD_PATH = re.compile(r"^/api/(?:v1/|v2/)?method/([^/]+)/?$")
+
+# The portal loads only its own files (FE-COMP-012), so it needs no other origin.
+PORTAL_CSP = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "img-src 'self' data: blob:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
+def before_request() -> None:
+    request = frappe.local.request
+    set_trace_id(request.headers.get(TRACE_HEADER))
+    guard()
+
+
+def guard() -> None:
+    """External users reach only the portal API and the auth endpoints (SEC-MOD-020).
+
+    Pages (the portal, the website, files) check permissions themselves; the guard closes
+    Frappe's generic API: `/api/resource`, `/api/v2/document`, arbitrary methods.
+    """
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return
+    if frappe.get_cached_value("User", user, "user_type") != "Website User":
+        return
+    request = frappe.local.request
+    method = _method(request)
+    if method is None and not request.path.startswith("/api/"):
+        return
+    if method is not None and (method in AUTH_AND_REALTIME or _declared(method)):
+        return
+    raise Forbidden(response=CoreErrors.FORBIDDEN().response())
+
+
+def after_request(response: Response, request: Request) -> None:
+    headers = response.headers
+    headers[TRACE_HEADER] = trace_id()
+    headers["X-Build-Id"] = build_id()
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.path == PORTAL_PATH or request.path.startswith(f"{PORTAL_PATH}/"):
+        headers["Content-Security-Policy"] = PORTAL_CSP
+    else:
+        # Desk and the website keep Frappe's pages; only framing by other sites is closed.
+        headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    if request.headers.get(TRACE_HEADER) and request.path.startswith("/api/"):
+        _envelope(response)
+
+
+def _method(request: Request) -> str | None:
+    if frappe.form_dict.get("cmd"):
+        return str(frappe.form_dict.cmd)
+    match = _METHOD_PATH.match(request.path)
+    return match.group(1) if match else None
+
+
+def _declared(method: str) -> bool:
+    """METHOD is an installed app's method declared with an sdk decorator (SEC-MOD-021)."""
+    if method.split(".", 1)[0] not in frappe.get_installed_apps():
+        return False
+    if method not in registry:
+        try:
+            frappe.get_attr(method)  # imports its module, which registers its methods
+        except Exception:  # an unknown method is not declared
+            return False
+    return method in registry
+
+
+def _envelope(response: Response) -> None:
+    """Rewrite Frappe's own error responses (raised before or outside the sdk decorators,
+    e.g. a guest calling a portal method, a stale CSRF token) as error envelopes."""
+    if response.status_code < 400 or response.mimetype != "application/json":
+        return
+    try:
+        body: dict[str, Any] = json.loads(response.get_data())
+    except ValueError:
+        return
+    if "error" in body:
+        return
+    error = _from_frappe(str(body.get("exc_type") or ""), response.status_code)
+    response.set_data(json.dumps(error.envelope(), default=str))
+    response.status_code = error.code.status
+
+
+def _from_frappe(exc_type: str, status: int) -> AppError:
+    guest = frappe.session.user in (None, "", "Guest")
+    if exc_type in ("SessionExpired", "CSRFTokenError", "AuthenticationError") or status == 401:
+        return CoreErrors.SESSION_EXPIRED()
+    if exc_type == "PermissionError" or status == 403:
+        return CoreErrors.SESSION_EXPIRED() if guest else CoreErrors.FORBIDDEN()
+    if exc_type == "DoesNotExistError" or status == 404:
+        return CoreErrors.NOT_FOUND()
+    if exc_type in ("DuplicateEntryError", "TimestampMismatchError") or status == 409:
+        return CoreErrors.CONFLICT()
+    if status == 429 or exc_type in ("TooManyRequestsError", "RateLimitExceededError"):
+        return CoreErrors.RATE_LIMITED(retry_after=60)
+    if status < 500:
+        return CoreErrors.VALIDATION_FAILED()
+    return CoreErrors.INTERNAL()

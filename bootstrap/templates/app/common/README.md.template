@@ -52,7 +52,36 @@ just test-backend          # Frappe tests on the minimal test site
 The portal is served at `/portal` of the development site once built
 (`just build`). `just dev` starts the Vite dev server with hot reload: open
 the portal at <http://localhost:5173/portal>. Its pages still come from the
-bench (boot data); everything else is proxied to it.
+bench (login wall, boot data); everything else is proxied to it.
+@@ENDIF IS_CORE@@
+
+@@IF IS_CORE@@
+## Building this core
+
+The scaffold holds the platform's framework, working and tested: the backend
+and frontend sdks (endpoints, errors, logging, settings, preferences, audit
+trail, request hooks), the security baseline, the login wall, the language
+machinery and the whole toolchain. What the project decides is left blank,
+each in one place:
+
+1. **Sign-in pages** (FE-SHELL-010, 011; BE-API-022): until then
+   `frontend/src/platform/auth` hands over to Frappe's `/login`. Build sign-in,
+   forgot password and set password as features (`auth/` backend, views and
+   their routes), add their paths to `AUTH_PATHS` in `www/portal.py`, and their
+   seeds and e2e specs.
+2. **Launcher**: `frontend/src/platform/launcher` is a blank home page. The
+   apps' entries come from the `portal_apps` hook (`sdk/apps.py`).
+3. **Style system and components**: tokens, themes, typography and fonts in
+   `frontend/src/styles/` and `tailwind.preset.ts`, the icon set's variant in
+   `frontend/src/assets/icons/` (FE-ICON-001), the brand in
+   `frontend/src/assets/brand/`, components in `frontend/src/shared/components/`
+   with their stories. `App.vue` then hosts the project's toast component
+   instead of its plain message list.
+4. **Languages**: English only. Add each language with the playbook
+   `new-language-or-script` (`account/constants.py`, `shared/i18n/languages.ts`,
+   a `.po` file and a locale file per folder).
+5. **Error codes and e2e journeys** of each feature as it comes
+   (playbook `new-error-code`; `tests/e2e/`).
 @@ENDIF IS_CORE@@
 
 Shared tool configuration (`ruff.toml`, `mypy.ini`, `.pre-commit-config.yaml`,

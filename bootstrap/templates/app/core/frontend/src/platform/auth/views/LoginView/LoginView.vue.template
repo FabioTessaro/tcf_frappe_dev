@@ -1,3 +1,30 @@
+<script setup lang="ts">
+// Placeholder of the sign-in page: hands over to Frappe's /login, which
+// returns to the remembered portal page (FE-SHELL-003). Replace it with the
+// project's sign-in page (FE-SHELL-010, 011).
+import { onMounted } from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
+
+import { internalRedirect } from "@shared/utils";
+
+const props = withDefaults(defineProps<{ go?: (url: string) => void }>(), {
+  go: (url: string) => window.location.assign(url),
+});
+
+const { t } = useI18n();
+const route = useRoute();
+const target = `/portal${internalRedirect(route.query.redirect) ?? "/"}`;
+const href = `/login?redirect-to=${encodeURIComponent(target)}`;
+
+onMounted(() => props.go(href));
+</script>
+
 <template>
-  <main />
+  <main>
+    <h1>{{ t("@@APP@@.auth.login.title") }}</h1>
+    <p>
+      <a :href="href">{{ t("@@APP@@.auth.login.handover") }}</a>
+    </p>
+  </main>
 </template>

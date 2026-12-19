@@ -1,0 +1,10 @@
+"""Audit Stream: the head of one hash chain, moved only by the audit service (SEC-AUD-004)."""
+
+from frappe.model.document import Document
+
+from @@APP@@.audit.errors import AuditErrors
+
+
+class AuditStream(Document):  # type: ignore[misc]  # Frappe is untyped
+    def on_trash(self) -> None:
+        raise AuditErrors.IMMUTABLE()

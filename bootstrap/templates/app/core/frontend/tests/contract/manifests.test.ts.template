@@ -18,7 +18,7 @@ describe("manifests", () => {
     for (const p of paths) {
       expect(p).toMatch(/^\/[a-z0-9-]+$/);
       expect(p).not.toBe("/app");
-      expect(["/login", "/reset-password"]).not.toContain(p);
+      expect(["/login", "/forgot-password"]).not.toContain(p);
     }
   });
   it("use icons of the union (FE-ICON-002)", () => {

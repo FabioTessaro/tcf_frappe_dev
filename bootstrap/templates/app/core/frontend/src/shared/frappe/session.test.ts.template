@@ -15,7 +15,7 @@ function page(content: string | null): Document {
 }
 
 describe("readBoot", () => {
-  it("reads the injected boot data", () => {
+  it("reads the boot data the page controller injects (FE-COMP-012)", () => {
     expect(readBoot(page('{"lang": "en", "session": {"user": "u"}}'))).toMatchObject({
       lang: "en",
     });

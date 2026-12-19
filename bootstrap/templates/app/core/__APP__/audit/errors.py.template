@@ -1,0 +1,11 @@
+"""Error codes of the audit trail (guide 30, guide 302)."""
+
+from frappe.utils.translations import N_
+
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class AuditErrors(ErrorCatalog):
+    namespace = "core.audit"
+
+    IMMUTABLE = ErrorCode(403, N_("Audit events cannot be changed or deleted."))

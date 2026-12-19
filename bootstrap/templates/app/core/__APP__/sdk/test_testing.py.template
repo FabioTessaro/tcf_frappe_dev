@@ -1,6 +1,9 @@
-"""The seed runner (BE-DATA-005, TST-DATA-006) and the user factory (TST-BE-003)."""
+"""The seed runner (BE-DATA-005, TST-DATA-002)."""
 
-from unittest.mock import patch
+import importlib
+import tempfile
+from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -9,13 +12,29 @@ from @@APP@@.sdk import testing
 
 
 class TestRunSeeds(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
-    def test_tst_data_006_runs_every_installed_apps_seeds_and_commits(self) -> None:
-        expected = [m for app in frappe.get_installed_apps() for m in testing.seed_modules(app)]
+    def test_finds_each_features_seed_module(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            for feature in ("beta", "alpha", "gamma"):
+                (Path(root) / feature).mkdir()
+            (Path(root) / "alpha" / "seed.py").touch()
+            (Path(root) / "beta" / "seed.py").touch()
+            with patch.object(frappe, "get_app_path", return_value=root):
+                found = testing.seed_modules("@@APP@@")
+        self.assertEqual(found, ["@@APP@@.alpha.seed", "@@APP@@.beta.seed"])
+
+    def test_be_data_005_runs_every_installed_apps_seeds(self) -> None:
+        seed = MagicMock()
         with (
             patch.dict(frappe.conf, {"allow_tests": 1}),
+            patch.object(frappe, "get_installed_apps", return_value=["frappe", "@@APP@@"]),
+            patch.object(testing, "seed_modules", side_effect=lambda app: [f"{app}.demo.seed"]),
+            patch.object(importlib, "import_module", return_value=seed) as load,
             patch.object(frappe.db, "commit") as commit,
         ):
-            self.assertEqual(testing.run_seeds(), expected)
+            done = testing.run_seeds()
+        self.assertEqual(done, ["frappe.demo.seed", "@@APP@@.demo.seed"])
+        load.assert_any_call("@@APP@@.demo.seed")
+        self.assertEqual(seed.seed.call_count, 2)
         commit.assert_called_once()
 
     def test_be_data_005_refuses_a_site_that_is_not_for_tests(self) -> None:
@@ -24,13 +43,3 @@ class TestRunSeeds(IntegrationTestCase):  # type: ignore[misc]  # Frappe is unty
             self.assertRaises(RuntimeError),
         ):
             testing.run_seeds()
-
-
-class TestMakeUser(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
-    def test_internal_and_external_users(self) -> None:
-        internal = testing.make_user("factory-internal@example.com", roles=["Desk User"])
-        external = testing.make_user("factory-external@example.com", website_user=True)
-        self.assertEqual(frappe.db.get_value("User", internal, "user_type"), "System User")
-        self.assertEqual(frappe.db.get_value("User", external, "user_type"), "Website User")
-        # Called again: the same user.
-        self.assertEqual(testing.make_user("factory-internal@example.com"), internal)

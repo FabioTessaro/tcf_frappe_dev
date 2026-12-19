@@ -1,0 +1,81 @@
+"""Audit trail: hash chain, immutability, security events, deploys (guide 302)."""
+
+import json
+
+import frappe
+from frappe.core.doctype.activity_log.activity_log import add_authentication_log
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.audit import service
+from @@APP@@.sdk.audit import audit, record_deploy
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.roles import AUDITOR
+from @@APP@@.sdk.testing import make_user
+
+
+def last_event() -> frappe._dict:
+    # perm-bypass: the tests read what the service wrote.
+    return frappe.get_all("Audit Event", fields=["*"], order_by="seq desc", limit=1)[0]
+
+
+class TestAuditService(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_aud_004_each_event_stores_the_previous_hash(self) -> None:
+        first = frappe.get_doc("Audit Event", audit("approved", reason="first"))
+        second = frappe.get_doc("Audit Event", audit("approved", reason="second", level=2))
+        self.assertEqual(second.seq, first.seq + 1)
+        self.assertEqual(second.prev_hash, first.hash)
+        self.assertEqual(json.loads(second.data), {"level": 2})
+        self.assertEqual(second.hash, service.event_hash(second.as_dict()))
+        self.assertIsNone(service.verify())
+
+    def test_sec_aud_006_verification_finds_a_changed_event(self) -> None:
+        name = audit("approved", reason="original")
+        seq = frappe.db.get_value("Audit Event", name, "seq")
+        audit("approved", reason="later")
+        # A direct database write, bypassing the controller: only the chain can tell.
+        frappe.db.set_value("Audit Event", name, "reason", "forged", update_modified=False)
+        self.assertEqual(service.verify(), seq)
+
+    def test_sec_aud_007_events_cannot_be_changed_or_deleted(self) -> None:
+        doc = frappe.get_doc("Audit Event", audit("approved"))
+        doc.reason = "changed"
+        with self.assertRaises(AppError):
+            doc.save(ignore_permissions=True)
+        with self.assertRaises(AppError):
+            frappe.delete_doc("Audit Event", doc.name, ignore_permissions=True)
+        # Administrator bypasses permissions in Frappe; the controller above covers it.
+        manager = make_user("audit-manager@example.com", roles=["System Manager", AUDITOR])
+        for ptype in ("create", "write", "delete"):
+            self.assertFalse(frappe.has_permission("Audit Event", ptype, user=manager), ptype)
+        self.assertTrue(frappe.has_permission("Audit Event", "read", user=manager))
+
+    def test_sec_aud_003_events_belong_to_the_callers_transaction(self) -> None:
+        frappe.db.savepoint("audit_tx")
+        name = audit("approved")
+        frappe.db.rollback(save_point="audit_tx")
+        self.assertFalse(frappe.db.exists("Audit Event", name))
+
+    def test_sec_aud_001_logins_failures_and_logouts_are_security_events(self) -> None:
+        add_authentication_log("logged in", "Administrator")
+        event = last_event()
+        self.assertEqual(
+            (event.event, event.category, event.user), ("login", "security", "Administrator")
+        )
+        add_authentication_log("Incorrect password", "nobody@example.com", status="Failed")
+        event = last_event()
+        self.assertEqual((event.event, event.user), ("login_failed", "Guest"))
+        self.assertEqual(json.loads(event.data), {"username": "nobody@example.com"})
+        add_authentication_log(
+            "Administrator logged out: <b>Session Expired</b>", "Administrator", operation="Logout"
+        )
+        event = last_event()
+        self.assertEqual(event.event, "logout")
+        self.assertEqual(json.loads(event.data), {"reason": "Session Expired"})
+
+    def test_del_cd_003_deploys_are_recorded(self) -> None:
+        record_deploy(version="1.2.3", actor="deployer")
+        event = last_event()
+        self.assertEqual(
+            (event.event, event.category, event.channel), ("deployed", "configuration", "system")
+        )
+        self.assertEqual(json.loads(event.data), {"actor": "deployer", "version": "1.2.3"})

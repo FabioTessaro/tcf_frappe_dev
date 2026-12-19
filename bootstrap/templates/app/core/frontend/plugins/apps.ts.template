@@ -32,7 +32,7 @@ export function appsDir(): string {
 
 /**
  * The bench's site names (folders of sites/ with a site_config.json): the host
- * names the bench answers to: the development site and the test sites.
+ * names the bench answers to: the main site and the test sites.
  */
 export function benchSites(dir: string = appsDir()): string[] {
   const sites = path.join(dir, "..", "sites");

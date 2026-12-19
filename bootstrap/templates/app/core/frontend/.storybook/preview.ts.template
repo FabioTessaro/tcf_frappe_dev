@@ -15,8 +15,10 @@ import {
   defaultLanguage,
   languages,
   mergeLocales,
+  pluralRules,
   type Messages,
 } from "../src/shared/i18n";
+import { breakpoints } from "../src/shared/constants";
 
 const pinia = createPinia();
 
@@ -41,6 +43,7 @@ const i18n = createI18n({
   locale: defaultLanguage,
   fallbackLocale: defaultLanguage,
   messages,
+  pluralRules: pluralRules(codes),
 });
 const languageNames = new Intl.DisplayNames([defaultLanguage], { type: "language" });
 
@@ -58,10 +61,17 @@ setup((app) => {
 });
 applyLanguage(defaultLanguage);
 
-const viewport = (name: string, width: number, height: number, type: string) => ({
+// Viewports at each device class: a width inside each range.
+const px = (em: string) => Math.round(parseFloat(em) * 16);
+const viewport = (name: string, width: number, height: number) => ({
   name,
   styles: { width: `${width}px`, height: `${height}px` },
-  type,
+  type:
+    width < px(breakpoints.tablet)
+      ? "mobile"
+      : width < px(breakpoints.desktop)
+        ? "tablet"
+        : "desktop",
 });
 
 const preview: Preview = {
@@ -93,10 +103,10 @@ const preview: Preview = {
     controls: { expanded: true },
     viewport: {
       options: {
-        phone: viewport("Phone", 375, 812, "mobile"),
-        tablet: viewport("Tablet", 820, 1180, "tablet"),
-        desktop: viewport("Desktop", 1280, 800, "desktop"),
-        wide: viewport("Wide", 1680, 1050, "desktop"),
+        phone: viewport("Phone", 375, 812),
+        tablet: viewport("Tablet", 820, 1180),
+        desktop: viewport("Desktop", 1280, 800),
+        wide: viewport("Wide", 1680, 1050),
       },
     },
     a11y: { test: "error" },

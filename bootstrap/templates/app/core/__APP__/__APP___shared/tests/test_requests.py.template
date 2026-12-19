@@ -1,0 +1,112 @@
+"""Request hooks: trace id, request guard, response headers, envelope (ADR 0005)."""
+
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from werkzeug.exceptions import Forbidden  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.test import EnvironBuilder  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.sdk.testing import make_user
+from @@APP@@.@@APP@@_shared import requests
+
+# A method declared with portal_api (registered when its module is imported).
+PORTAL_METHOD = "@@APP@@.sdk.test_api.echo"
+
+
+@contextmanager
+def request(path: str, headers: dict[str, str] | None = None, **form: Any) -> Iterator[Request]:
+    previous = getattr(frappe.local, "request", None)
+    previous_form = frappe.local.form_dict
+    req = Request(EnvironBuilder(path=path, headers=headers or {}).get_environ())
+    frappe.local.request = req
+    frappe.local.form_dict = frappe._dict(form)
+    try:
+        yield req
+    finally:
+        frappe.local.request = previous
+        frappe.local.form_dict = previous_form
+
+
+class TestRequests(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.external = make_user("guard-external@example.com", website_user=True)
+        cls.employee = make_user("guard-employee@example.com")
+
+    def blocked(self, path: str, **form: Any) -> bool:
+        with request(path, **form):
+            try:
+                requests.guard()
+            except Forbidden as exc:
+                assert exc.response is not None
+                body = json.loads(exc.response.get_data())
+                self.assertEqual(body["error"]["code"], "core.forbidden")
+                return True
+        return False
+
+    def test_sec_mod_020_external_users_reach_only_declared_methods(self) -> None:
+        with self.set_user(self.external):
+            self.assertTrue(self.blocked("/api/resource/User"))
+            self.assertTrue(self.blocked("/api/v2/document/User/Administrator"))
+            self.assertTrue(self.blocked("/api/method/frappe.client.get_list"))
+            self.assertTrue(self.blocked("/", cmd="frappe.client.get_list"))
+            self.assertTrue(self.blocked("/api/method/@@APP@@.nothing.api.here"))
+            self.assertFalse(self.blocked(f"/api/method/{PORTAL_METHOD}"))
+            self.assertFalse(self.blocked("/api/method/logout"))
+            self.assertFalse(self.blocked("/api/method/frappe.realtime.get_user_info"))
+            self.assertFalse(self.blocked("/portal/somewhere"))
+            self.assertFalse(self.blocked("/private/files/x.pdf"))
+
+    def test_sec_mod_020_employees_and_guests_are_left_to_frappe(self) -> None:
+        with self.set_user(self.employee):
+            self.assertFalse(self.blocked("/api/resource/User"))
+        with self.set_user("Guest"):
+            self.assertFalse(self.blocked("/api/resource/User"))
+
+    def test_sys_life_001_the_client_trace_id_is_kept_or_replaced(self) -> None:
+        with request("/api/method/ping", {"X-Trace-Id": "abcdef12-3456"}):
+            requests.before_request()
+            self.assertEqual(frappe.local.trace_id, "abcdef12-3456")
+        with request("/api/method/ping", {"X-Trace-Id": "<script>"}):
+            requests.before_request()
+            self.assertNotEqual(frappe.local.trace_id, "<script>")
+
+    def test_sec_base_007_headers_on_every_response(self) -> None:
+        with request("/portal/login") as req:
+            response = Response("page", mimetype="text/html")
+            requests.after_request(response, req)
+        csp = response.headers["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("Referrer-Policy", response.headers)
+        self.assertTrue(response.headers["X-Build-Id"])
+        self.assertTrue(response.headers["X-Trace-Id"])
+        with request("/app/user") as req:
+            response = Response("desk", mimetype="text/html")
+            requests.after_request(response, req)
+        self.assertEqual(response.headers["Content-Security-Policy"], "frame-ancestors 'self'")
+
+    def test_ct_err_001_frappe_errors_reach_platform_clients_as_envelopes(self) -> None:
+        frappe_error = json.dumps({"exc_type": "PermissionError", "exception": "trace"})
+        with (
+            self.set_user("Guest"),
+            request(f"/api/method/{PORTAL_METHOD}", {"X-Trace-Id": "abcdef12-3456"}) as req,
+        ):
+            response = Response(frappe_error, status=403, mimetype="application/json")
+            requests.after_request(response, req)
+        self.assertEqual(response.status_code, 401)
+        body = json.loads(response.get_data())
+        self.assertEqual(body["error"]["code"], "core.session_expired")
+        self.assertNotIn("exception", body)
+        # Desk sends no trace id and keeps Frappe's answer.
+        with request("/api/method/frappe.client.get") as req:
+            response = Response(frappe_error, status=403, mimetype="application/json")
+            requests.after_request(response, req)
+        self.assertEqual(json.loads(response.get_data())["exc_type"], "PermissionError")

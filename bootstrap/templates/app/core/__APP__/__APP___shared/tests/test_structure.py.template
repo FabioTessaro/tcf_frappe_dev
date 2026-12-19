@@ -1,0 +1,22 @@
+"""The app's layout (guide 200)."""
+
+import os
+import unittest
+from pathlib import Path
+
+import @@APP@@
+
+PACKAGE = Path(@@APP@@.__file__).parent
+
+
+class TestStructure(unittest.TestCase):
+    def test_be_str_008_no_python_in_the_static_folder(self) -> None:
+        # Frappe serves <app>/public/ at /assets/<app>/: Python there would be downloadable.
+        found = []
+        for root, dirs, files in os.walk(PACKAGE / "public"):
+            dirs[:] = [d for d in dirs if d != "node_modules"]
+            found += [str(Path(root, f).relative_to(PACKAGE)) for f in files if f.endswith(".py")]
+        self.assertEqual(found, [])
+
+    def test_be_int_001_the_interface_is_a_package(self) -> None:
+        self.assertTrue((PACKAGE / "interface" / "__init__.py").is_file())

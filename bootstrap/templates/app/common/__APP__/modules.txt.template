@@ -1,1 +1,4 @@
 @@APP_MODULE@@ Shared
+@@IF IS_CORE@@
+Audit
+@@ENDIF IS_CORE@@

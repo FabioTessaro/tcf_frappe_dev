@@ -1,8 +1,13 @@
 {
   "@@APP@@": {
     "launcher": {
-      "title": "Apps",
-      "not_found": { "title": "Page not found" }
+      "title": "Home",
+      "empty": "Nothing here yet.",
+      "not_found": {
+        "title": "Page not found",
+        "text": "This page does not exist, or it is not for you.",
+        "back": "Back to the home page"
+      }
     }
   }
 }

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Iterable
+import json
+import logging
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import frappe
+
+from @@APP@@.sdk.logging import AppLogger, JsonFormatter
 
 
 def make_user(
@@ -69,3 +75,25 @@ def run_seeds() -> list[str]:
             done.append(module)
     frappe.db.commit()  # nosemgrep: a bench command, not a request
     return done
+
+
+@contextmanager
+def captured_log(name: str) -> Iterator[list[dict[str, Any]]]:
+    """The JSON lines logger NAME writes inside the block, parsed (SEC-OBS-002).
+
+    The capture sits on the real logger beside its file handlers, so it sees exactly what
+    they write, at the real level: a line the level drops is not captured either.
+    """
+    logger = AppLogger(name).logger
+    lines: list[dict[str, Any]] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            lines.append(json.loads(JsonFormatter().format(record)))
+
+    handler = _Capture()
+    logger.addHandler(handler)
+    try:
+        yield lines
+    finally:
+        logger.removeHandler(handler)

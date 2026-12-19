@@ -1,8 +1,10 @@
 {
   "@@APP@@": {
     "auth": {
-      "login": { "title": "Sign in" },
-      "reset_password": { "title": "Reset password" }
+      "login": {
+        "title": "Sign in",
+        "handover": "Opening the sign-in page…"
+      }
     }
   }
 }

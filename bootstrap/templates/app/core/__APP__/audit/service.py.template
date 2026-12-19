@@ -1,0 +1,170 @@
+"""The audit trail (guide 302): records Audit Events in a hash chain.
+
+`record` writes in the caller's transaction (SEC-AUD-003): the event is committed or rolled
+back with the change it describes. It locks the head of its stream until then, so events of
+one stream are written one at a time and each stores the hash of the one before (SEC-AUD-004).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.audit.constants import (
+    HASHED_FIELDS,
+    MAIN_STREAM,
+    TIMESTAMP_FORMAT,
+    UNDIFFED_FIELDS,
+    Category,
+    Channel,
+)
+from @@APP@@.sdk.logging import TRACE_HEADER, trace_id
+
+
+def record(
+    event: str,
+    *,
+    category: Category,
+    doc: Document | None = None,
+    reason: str | None = None,
+    changes: dict[str, Any] | None = None,
+    data: dict[str, Any] | None = None,
+    user: str | None = None,
+    stream: str = MAIN_STREAM,
+) -> str:
+    """Record one Audit Event and return its name."""
+    last_seq, last_hash = _lock_head(stream)
+    values: dict[str, Any] = {
+        "event": event,
+        "category": category,
+        "user": user or frappe.session.user,
+        "impersonated_by": _impersonated_by(),
+        "party": None,  # External users' parties come with the party model (guide 21).
+        "channel": _channel(),
+        "ref_doctype": doc.doctype if doc else None,
+        "ref_name": doc.name if doc else None,
+        "reason": reason,
+        "changes": _canonical(changes) if changes else None,
+        "data": _canonical(data) if data else None,
+        **_request_details(),
+        "trace_id": trace_id(),
+        "timestamp": datetime.now(UTC).replace(tzinfo=None).strftime(TIMESTAMP_FORMAT),
+        "stream": stream,
+        "seq": last_seq + 1,
+        "prev_hash": last_hash,
+    }
+    values["hash"] = event_hash(values)
+    audit_event = frappe.get_doc({"doctype": "Audit Event", **values})
+    # perm-bypass: the platform records events for every user; nobody may create them by hand.
+    audit_event.insert(ignore_permissions=True, ignore_links=True)
+    frappe.db.set_value(
+        "Audit Stream",
+        stream,
+        {"last_seq": values["seq"], "last_hash": values["hash"]},
+        update_modified=False,
+    )
+    return str(audit_event.name)
+
+
+def diff(doc: Document) -> dict[str, list[Any]]:
+    """Field-level before/after of DOC's last save: {field: [before, after]}."""
+    before = doc.get_doc_before_save()
+    old = before.as_dict(no_default_fields=True) if before else {}
+    new = doc.as_dict(no_default_fields=True)
+    return {
+        key: [old.get(key), value]
+        for key, value in sorted(new.items())
+        if key not in UNDIFFED_FIELDS and old.get(key) != value
+    }
+
+
+def event_hash(values: dict[str, Any]) -> str:
+    """SHA-256 over the canonical JSON of the hashed fields (SEC-AUD-004)."""
+    payload = {key: _normalise(values.get(key)) for key in HASHED_FIELDS}
+    return hashlib.sha256(_canonical(payload).encode()).hexdigest()
+
+
+def verify(stream: str = MAIN_STREAM) -> int | None:
+    """Recompute the chain of STREAM; return the sequence number of the first event that does
+    not match (a changed, missing or inserted event, or a moved head), None when it holds."""
+    prev_hash = None
+    expected_seq = 1
+    # perm-bypass: verification reads the whole chain, whoever runs it.
+    events = frappe.get_all(
+        "Audit Event",
+        filters={"stream": stream},
+        fields=["hash", *HASHED_FIELDS],
+        order_by="seq asc",
+    )
+    for row in events:
+        if row.seq != expected_seq or (row.prev_hash or None) != prev_hash:
+            return int(row.seq)
+        if event_hash(row) != row.hash:
+            return int(row.seq)
+        prev_hash = row.hash
+        expected_seq += 1
+    head = frappe.db.get_value("Audit Stream", stream, ["last_seq", "last_hash"], as_dict=True)
+    if head and (
+        int(head.last_seq or 0) != expected_seq - 1 or (head.last_hash or None) != prev_hash
+    ):
+        return expected_seq
+    return None
+
+
+def _lock_head(stream: str) -> tuple[int, str | None]:
+    """Lock STREAM's head row until the transaction ends and return it."""
+    query = "select last_seq, last_hash from `tabAudit Stream` where name=%s for update"
+    # perm-bypass: the chain head is internal to the audit service.
+    rows = frappe.db.sql(query, stream)
+    if not rows:
+        frappe.get_doc({"doctype": "Audit Stream", "stream": stream, "last_seq": 0}).insert(
+            ignore_permissions=True  # perm-bypass: created by the audit service on first use.
+        )
+        rows = frappe.db.sql(query, stream)  # perm-bypass: as above.
+    last_seq, last_hash = rows[0]
+    return int(last_seq or 0), last_hash or None
+
+
+def _channel() -> Channel:
+    request = getattr(frappe.local, "request", None)
+    if request is not None:
+        if request.path.startswith("/api/ext/"):
+            return "integration"
+        # The portal client sends a trace id with every call (SYS-LIFE-001); Desk does not.
+        if request.path.startswith("/portal") or request.headers.get(TRACE_HEADER):
+            return "portal"
+        return "desk"
+    return "job" if getattr(frappe.local, "job", None) else "system"
+
+
+def _request_details() -> dict[str, Any]:
+    request = getattr(frappe.local, "request", None)
+    if request is None:
+        return {"ip": None, "user_agent": None}
+    return {
+        "ip": getattr(frappe.local, "request_ip", None),
+        "user_agent": (request.headers.get("User-Agent") or "")[:500] or None,
+    }
+
+
+def _impersonated_by() -> str | None:
+    data = getattr(frappe.session, "data", None) or {}
+    value: str | None = data.get("impersonated_by")
+    return value
+
+
+def _normalise(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.strftime(TIMESTAMP_FORMAT)
+    if value == "":
+        return None
+    return value
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)

@@ -1,5 +1,18 @@
 {
   "common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "close": "Close",
+    "language": {
+      "label": "Language",
+      "current": "Language: {name}"
+    },
+    "shell": {
+      "update": {
+        "summary": "A new version is available",
+        "detail": "Reload to use it. Save your work first.",
+        "reload": "Reload"
+      },
+      "network": "The server cannot be reached. Check your connection and try again."
+    }
   }
 }

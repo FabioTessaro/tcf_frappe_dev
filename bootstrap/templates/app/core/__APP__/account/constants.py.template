@@ -1,0 +1,7 @@
+"""Constants of the account feature."""
+
+# The languages of the portal (BE-I18N-004): the registry of the frontend
+# (frontend/src/shared/i18n/languages.ts), and a .po file each besides English.
+# tests/test_languages.py keeps the three in step. English only until the
+# project adds its own (playbook new-language-or-script).
+PORTAL_LANGUAGES = ("en",)

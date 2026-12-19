@@ -1,0 +1,48 @@
+# 0003 · Core's request hooks
+
+- Status: accepted
+- Date: @@TODAY@@
+- Guide version: @@GUIDE_VERSION@@
+- Rules concerned: BE-STR-007, SYS-LIFE-001, SEC-MOD-020, SEC-MOD-021, SEC-BASE-007,
+  CT-BOOT-003, CT-ERR-001, guide 31
+
+## Context
+
+The guide asks core for platform-wide request behaviour: a trace id per request
+(SYS-LIFE-001), a guard for external users (SEC-MOD-020), the `X-Build-Id`
+header on every response (CT-BOOT-003), security headers (SEC-BASE-007), and
+the error envelope for every error a portal or integration client receives
+(CT-ERR-001). The request hooks have their place (BE-STR-007); what they do in
+detail is decided here.
+
+## Decision
+
+- **Request hooks** live in `@@APP@@/@@APP@@_shared/requests.py`, wired in
+  `hooks.py`:
+  - `before_request`: takes the client's `X-Trace-Id` or creates one, then
+    runs the guard.
+  - `auth_hooks`: the guard again. Frappe authenticates API keys and tokens
+    after the `before_request` hooks, so service accounts are known only there.
+  - `after_request`: `X-Trace-Id`, `X-Build-Id`, `X-Content-Type-Options`,
+    `Referrer-Policy`, a strict Content-Security-Policy on the portal page
+    (`frame-ancestors 'self'` elsewhere, where Desk keeps Frappe's pages), and
+    Frappe's own JSON errors rewritten as envelopes for requests that carry
+    `X-Trace-Id` (the platform's clients; Desk sends none and keeps Frappe's
+    format).
+- **The guard** applies to Website Users on `/api/` paths and RPC calls: it
+  allows the methods declared with an sdk decorator (the registry of
+  `@@APP@@.sdk.api`, SEC-MOD-021), login and logout, and the two methods the
+  socket.io server calls. Pages (the portal, the website, file downloads)
+  check permissions themselves and are not blocked.
+- **The catalog exporter** is `@@APP@@/sdk/errors_export.py`, run by
+  `just generate`. It writes to `frontend/src/shared/frappe/generated/`.
+
+## Consequences
+
+- A Website User calling a method without an sdk decorator is refused even if
+  Frappe whitelists it. The `whitelist` contract test (guide 403) closes the
+  remaining gap, a method in `api.py` without a decorator.
+
+## Review
+
+When the integration router exists: service accounts must then reach only it.

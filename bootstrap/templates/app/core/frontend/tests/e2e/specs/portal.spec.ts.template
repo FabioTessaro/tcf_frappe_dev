@@ -1,9 +1,10 @@
-// The portal page responds and renders the login view for guests (guide 404).
-// The mandatory core journeys are added with the views they exercise.
+// The way in for guests (guide 404; FE-SHELL-002, 003, SYS-ACC-002, 003): a
+// protected portal page sends them to sign in, remembering where they were
+// going. Until the project builds its sign-in pages, that is Frappe's /login.
+// The mandatory core journeys are added with the pages they exercise.
 import { expect, test } from "@playwright/test";
 
-test("guests get the portal page", async ({ page }) => {
-  const response = await page.goto("/portal/login");
-  expect(response?.ok()).toBe(true);
-  await expect(page.locator("#app")).toBeAttached();
+test("a guest asking for a portal page is sent to sign in, remembering it", async ({ page }) => {
+  await page.goto("/portal/hr/leave");
+  await expect(page).toHaveURL(/\/login\?redirect-to=%2Fportal%2Fhr%2Fleave$/);
 });

@@ -23,11 +23,11 @@ skip frontend/stylelint.shared.js
 skip LICENSE
 skip uv.lock
 skip frontend/yarn.lock
-adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 540b18d6ae80
+adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template e907a638b98f
 adapt .gitignore common/.gitignore.template 1fb81460750e
 adapt README.md common/README.md.template 4295a377345b
 adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
-adapt justfile common/justfile.template 86cf9bd074a4
+adapt justfile common/justfile.template 8a401f24d8de
 adapt pyproject.toml common/pyproject.toml.template 7f7ac38a671c
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.

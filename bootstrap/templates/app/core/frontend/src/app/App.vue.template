@@ -1,3 +1,35 @@
+<script setup lang="ts">
+// The portal's root: the routed page and the messages shown from code
+// (useToast: errors, the new-version prompt). A plain placeholder: the
+// project replaces the list with its toast component, and adds the hosts of
+// the layers it builds (dialogs, tooltips, menus).
+import { useI18n } from "vue-i18n";
+
+import { dismissToast, useToasts } from "@shared/composables";
+
+const { t } = useI18n();
+const toasts = useToasts();
+</script>
+
 <template>
   <RouterView />
+  <ul aria-live="polite">
+    <li
+      v-for="toast in toasts"
+      :key="toast.id"
+      :role="toast.severity === 'danger' ? 'alert' : 'status'"
+    >
+      <strong>{{ toast.summary }}</strong>
+      <span v-if="toast.detail"> {{ toast.detail }}</span>
+      <button
+        v-for="action in toast.actions"
+        :key="action.label"
+        type="button"
+        @click="action.run()"
+      >
+        {{ action.label }}
+      </button>
+      <button type="button" @click="dismissToast(toast.id)">{{ t("common.close") }}</button>
+    </li>
+  </ul>
 </template>

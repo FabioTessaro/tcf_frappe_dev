@@ -330,11 +330,15 @@ _test-e2e:
     fi
     trap 'just _stack down' EXIT
     just _stack up
+    # E2E data comes from the apps' seeds (TST-DATA-002, 004): the core sdk runs every
+    # installed app's on the test site.
+    just _stack "bench --site e2e.localhost execute $core.sdk.testing.run_seeds"
     cd ".cache/apps/$core/frontend"
     yarn install --frozen-lockfile
     yarn playwright install chromium
     base=http://localhost:8080; [[ -f /.dockerenv ]] && base=http://frontend:8080
-    E2E_BASE_URL="$base" E2E_ADMIN_PASSWORD=e2e-admin yarn playwright test
+    # The core app's e2e script: Playwright with that app's options.
+    E2E_BASE_URL="$base" E2E_ADMIN_PASSWORD=e2e-admin yarn e2e
 
 [private]
 _sbom:

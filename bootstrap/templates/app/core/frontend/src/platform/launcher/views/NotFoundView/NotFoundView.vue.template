@@ -1,3 +1,18 @@
+<script setup lang="ts">
+// Not found (FE-SHELL-005): unknown addresses, and app routes the user may
+// not open (FE-SHELL-002), alike: the portal doesn't say which. The way back
+// leads home. A placeholder: the project gives it its look.
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
+</script>
+
 <template>
-  <main />
+  <main>
+    <h1>{{ t("@@APP@@.launcher.not_found.title") }}</h1>
+    <p>{{ t("@@APP@@.launcher.not_found.text") }}</p>
+    <RouterLink :to="{ name: 'launcher' }">
+      {{ t("@@APP@@.launcher.not_found.back") }}
+    </RouterLink>
+  </main>
 </template>

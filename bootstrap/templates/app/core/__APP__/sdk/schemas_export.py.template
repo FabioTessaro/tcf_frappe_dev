@@ -1,0 +1,88 @@
+"""Schema exporter (guide 31): the API types of one app's features, for the portal.
+
+    python -m @@APP@@.sdk.schemas_export <app> <frontend folder>
+
+imports every `<feature>/schemas.py` of the app and writes, deterministically (CT-GEN-004), one
+TypeScript interface per pydantic model to the feature's `api/<feature>.api.types.ts`
+(FE-STR-008): `src/platform/<feature>/` in the core app, `features/<feature>/` in the others.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import sys
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+GENERATOR = "@@APP@@.sdk.schemas_export"
+_TS_TYPES = {"integer": "number", "number": "number", "string": "string", "boolean": "boolean"}
+
+
+def export(app: str, frontend: Path) -> list[Path]:
+    package = importlib.import_module(app)
+    root = Path(package.__file__ or "").parent
+    written = []
+    for source in sorted(root.glob("*/schemas.py")):
+        feature = source.parent.name
+        module = importlib.import_module(f"{app}.{feature}.schemas")
+        models = [
+            model
+            for _, model in inspect.getmembers(module, inspect.isclass)
+            if issubclass(model, BaseModel) and model.__module__ == module.__name__
+        ]
+        if not models:
+            continue
+        slice_root = frontend / ("src/platform" if app == "@@APP@@" else "features") / feature
+        out = slice_root / "api" / f"{feature}.api.types.ts"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        header = (
+            f"GENERATED — do not edit; source: {source.relative_to(root.parent)}; "
+            f"generator: {GENERATOR}"
+        )
+        out.write_text(_types_ts(header, models))
+        written.append(out)
+    return written
+
+
+def _types_ts(header: str, models: list[type[BaseModel]]) -> str:
+    lines = [f"// {header}"]
+    for model in sorted(models, key=lambda m: m.__name__):
+        schema = model.model_json_schema()
+        required = set(schema.get("required", []))
+        # Its own docstring only: inspect.getdoc would inherit BaseModel's.
+        doc = inspect.cleandoc(model.__dict__.get("__doc__") or "").splitlines()
+        lines.append("")
+        if doc:
+            lines.append(f"/** {doc[0]} */")
+        lines.append(f"export interface {model.__name__} {{")
+        for name, spec in schema.get("properties", {}).items():
+            optional = "" if name in required else "?"
+            lines.append(f"  {name}{optional}: {_ts_type(spec)};")
+        lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _ts_type(spec: dict[str, Any]) -> str:
+    if "$ref" in spec:
+        # Another model of the same schemas.py, exported under its own name.
+        return str(spec["$ref"]).rsplit("/", 1)[-1]
+    if "anyOf" in spec:
+        return " | ".join(sorted({_ts_type(s) for s in spec["anyOf"]}))
+    if "enum" in spec:
+        return " | ".join(f'"{v}"' if isinstance(v, str) else str(v) for v in spec["enum"])
+    kind = spec.get("type")
+    if kind == "null":
+        return "null"
+    if kind == "array":
+        return f"{_ts_type(spec.get('items', {}))}[]"
+    if kind == "object":
+        return "Record<string, unknown>"
+    return _TS_TYPES.get(str(kind), "unknown")
+
+
+if __name__ == "__main__":
+    # The files written, one per line, for the formatter.
+    print("\n".join(str(p) for p in export(sys.argv[1], Path(sys.argv[2]))))

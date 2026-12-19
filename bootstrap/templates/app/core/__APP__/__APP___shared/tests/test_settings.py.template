@@ -1,0 +1,33 @@
+"""Core Settings: typed accessor with defaults, cache, audited changes (guide 24)."""
+
+import json
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.interface.settings import settings
+
+
+class TestCoreSettings(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_dom_set_002_defaults_are_the_guide_307_limits(self) -> None:
+        values = settings()
+        self.assertEqual(
+            (values.rate_limit_default, values.rate_limit_write, values.rate_limit_expensive),
+            (600, 120, 10),
+        )
+        self.assertEqual(values.rate_limit_guest, 30)
+
+    def test_dom_set_006_a_saved_change_is_read_back_and_audited(self) -> None:
+        settings()  # cached
+        doc = frappe.get_single("Core Settings")
+        doc.rate_limit_guest = 12
+        doc.save()
+        self.assertEqual(settings().rate_limit_guest, 12)
+        # perm-bypass: the test reads what the audit service wrote.
+        event = frappe.get_all("Audit Event", fields=["*"], order_by="seq desc", limit=1)[0]
+        self.assertEqual(
+            (event.event, event.category, event.ref_doctype),
+            ("changed", "configuration", "Core Settings"),
+        )
+        self.assertEqual(json.loads(event.changes)["rate_limit_guest"][1], 12)
+        settings.clear()

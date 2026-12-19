@@ -1,18 +1,50 @@
 import type { RouteLocationNormalized, RouteLocationRaw, Router } from "vue-router";
 
-import { isLoggedIn } from "@shared/frappe";
+import { hasAnyRole } from "@sdk";
+import { boot, type SessionInfo } from "@shared/frappe";
 
 /**
  * The login wall (FE-SHELL-002, UX only: the page controller and the API
  * enforce access). Guests go to login and come back to where they were going;
- * logged-in users don't see the login page. Role and party-type checks come
- * with the first app routes (docs/conformance.md).
+ * logged-in users don't see the login page.
  */
 export function loginWall(to: RouteLocationNormalized, loggedIn: boolean): true | RouteLocationRaw {
   if (to.meta.public) return loggedIn && to.name === "login" ? { name: "launcher" } : true;
   return loggedIn ? true : { name: "login", query: { redirect: to.fullPath } };
 }
 
-export function installGuards(router: Router, loggedIn: () => boolean = () => isLoggedIn()): void {
-  router.beforeEach((to) => loginWall(to, loggedIn()));
+/**
+ * The role and party-type check of app routes (FE-SHELL-002, UX only): every
+ * matched route's roles, any one of them. Routes for party types stay closed
+ * until the party model exists, as the launcher hides their apps (fail
+ * closed). A blocked route shows the not-found view at the same address: the
+ * portal doesn't say whether an app exists (FE-SHELL-006).
+ */
+export function roleGuard(
+  to: RouteLocationNormalized,
+  roles: readonly string[],
+): true | RouteLocationRaw {
+  const allowed = to.matched.every(
+    (record) => hasAnyRole(roles, record.meta.roles) && !record.meta.partyTypes?.length,
+  );
+  if (allowed) return true;
+  return {
+    name: "not-found",
+    params: { pathMatch: to.path.split("/").filter(Boolean) },
+    query: to.query,
+    hash: to.hash,
+  };
+}
+
+/** Both guards, reading the session of the boot data by default. */
+export function installGuards(
+  router: Router,
+  session: () => SessionInfo | undefined = () => boot.session,
+): void {
+  router.beforeEach((to) => {
+    const current = session();
+    const wall = loginWall(to, current !== undefined);
+    if (wall !== true || !current) return wall;
+    return roleGuard(to, current.roles);
+  });
 }

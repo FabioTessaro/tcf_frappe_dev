@@ -92,6 +92,16 @@ generate: (_fe "generate")
     # Babel ends the file with a blank line, which the end-of-file-fixer hook removes.
     sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$a/$pot"
     [[ "$a/$pot" -ef "{{ root }}/$pot" ]] || cp "$a/$pot" "{{ root }}/$pot"
+@@IF IS_CORE@@
+    # Error catalog: catalog JSON, code union and portal messages (guide 31, CT-ERR-008).
+    out="{{ root }}/frontend/src/shared/frappe/generated"
+    PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.errors_export {{ app }} "$out"
+    # API types of each feature's schemas.py (guide 31, FE-STR-008).
+    types=$(PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.schemas_export {{ app }} "{{ root }}/frontend")
+    # The checkout's own Prettier: outside a development bench apps/{{ app }} is, until
+    # the end of this recipe, the copy above, made without node_modules.
+    "{{ root }}/frontend/node_modules/.bin/prettier" --log-level warn --write "$out" $types
+@@ENDIF IS_CORE@@
 
 # `just generate`, then fail if a committed file changed or a new one appeared (CT-GEN-002)
 check-generated: generate

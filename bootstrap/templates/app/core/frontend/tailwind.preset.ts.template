@@ -1,11 +1,17 @@
-// The portal's Tailwind preset (FE-COMP-005): palette, radii and spacing map to
-// the design tokens of src/styles/themes/ (CSS custom properties), so
-// utilities never carry raw values (FE-STY-001). Typography utilities are
-// added with the type roles of src/styles/typography/ (FE-TYP-001).
+// The portal's Tailwind preset (FE-COMP-005): every scale the utilities use is
+// replaced by the design tokens of src/styles/themes/ (CSS custom properties),
+// so utilities never carry raw values (FE-STY-001); text is set with the type
+// roles of src/styles/typography/ (FE-TYP-001). A starting point: the project
+// maps its own tokens here as it builds its style system.
 import type { Config } from "tailwindcss";
+
+import { breakpoints } from "./src/shared/constants/breakpoints";
+
+export { breakpoints };
 
 const preset: Partial<Config> = {
   theme: {
+    screens: breakpoints,
     colors: {
       transparent: "transparent",
       current: "currentColor",

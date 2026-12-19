@@ -8,6 +8,7 @@ export interface Language {
   dir: "ltr" | "rtl";
 }
 
+// The same set as the apps' .po files (BE-I18N-004; @@APP@@/account/constants.py).
 export const languages: readonly Language[] = [{ code: "en", script: "latin", dir: "ltr" }];
 
 export const defaultLanguage = "en";

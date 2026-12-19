@@ -152,7 +152,8 @@ else
   KIND="$UI_VALUE"
 fi
 case "$KIND" in
-  core) [[ -z "$CORE" || "$CORE" == "$APP" ]] || ui_die "$CORE is already the core app: there is exactly one." ;;
+  # --no-push touches neither .env nor the bench: a second core may be scaffolded to check the template.
+  core) [[ -z "$CORE" || "$CORE" == "$APP" || "$NO_PUSH" == true ]] || ui_die "$CORE is already the core app: there is exactly one." ;;
   feature|foundation) [[ -n "$CORE" ]] || ui_die "There is no core app yet." "Create it first: ./new-app.sh (APP_KIND=core)." ;;
   *) ui_die "APP_KIND must be core, foundation or feature (got '$KIND')." ;;
 esac
@@ -302,6 +303,9 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
 
   # Lockfiles, resolved now in the frappe container (DEL-REPO-004).
   ui_run "Resolving the Python lockfile (uv.lock)" -- dev_run "$DIR" uv lock --quiet || ui_die "uv lock failed."
+  # The app's name changes line lengths in the copied framework files (ruff.toml of the platform).
+  _ruff() { dev_run "$DIR" ruff check --quiet --fix --select I . && dev_run "$DIR" ruff format --quiet .; }
+  ui_run "Formatting the Python files" -- _ruff || ui_die "ruff failed."
   if [[ "$KIND" == core ]]; then
     _yarn_locks() {
       # Direct dependencies pinned to the versions resolved today; Renovate keeps
@@ -316,7 +320,9 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
             pkg[field][name] = JSON.parse(fs.readFileSync(`node_modules/${name}/package.json`, "utf8")).version;
         fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");' || return 1
       dev_run "$DIR/frontend" yarn install --non-interactive --silent || return 1
-      dev_run "$DIR/frontend" node scripts/portal.ts generate
+      dev_run "$DIR/frontend" node scripts/portal.ts generate || return 1
+      # The app's name changes line lengths in the copied framework files.
+      dev_run "$DIR/frontend" node scripts/portal.ts format "$APP"
     }
     ui_run "Resolving the frontend toolchain (yarn.lock; a minute or two)" -- _yarn_locks || ui_die "yarn install failed (see the log)."
   fi

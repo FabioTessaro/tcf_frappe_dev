@@ -1,0 +1,122 @@
+{
+  "//": "GENERATED \u2014 do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export",
+  "codes": {
+    "core.account.language_unavailable": {
+      "status": 422,
+      "message": "This language is not available.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.account.preference_invalid": {
+      "status": 422,
+      "message": "Your settings could not be saved.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.audit.immutable": {
+      "status": 403,
+      "message": "Audit events cannot be changed or deleted.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.conflict": {
+      "status": 409,
+      "message": "Someone else changed this record. Reload it and try again.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.field.invalid_choice": {
+      "status": 422,
+      "message": "Choose one of the options.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.field.invalid_format": {
+      "status": 422,
+      "message": "This value is not valid.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.field.required": {
+      "status": 422,
+      "message": "This field is required.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.field.too_large": {
+      "status": 422,
+      "message": "Use a value of at most {limit}.",
+      "params": {
+        "limit": "number"
+      },
+      "deprecated": false
+    },
+    "core.field.too_long": {
+      "status": 422,
+      "message": "Use at most {limit} characters.",
+      "params": {
+        "limit": "integer"
+      },
+      "deprecated": false
+    },
+    "core.field.too_short": {
+      "status": 422,
+      "message": "Use at least {limit} characters.",
+      "params": {
+        "limit": "integer"
+      },
+      "deprecated": false
+    },
+    "core.field.too_small": {
+      "status": 422,
+      "message": "Use a value of at least {limit}.",
+      "params": {
+        "limit": "number"
+      },
+      "deprecated": false
+    },
+    "core.forbidden": {
+      "status": 403,
+      "message": "You are not allowed to do this.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.internal": {
+      "status": 500,
+      "message": "Something went wrong. Try again later.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.not_found": {
+      "status": 404,
+      "message": "This record does not exist or you cannot see it.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.rate_limited": {
+      "status": 429,
+      "message": "Too many requests. Try again in {retry_after} seconds.",
+      "params": {
+        "retry_after": "integer"
+      },
+      "deprecated": false
+    },
+    "core.session_expired": {
+      "status": 401,
+      "message": "Your session has expired. Sign in again.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.validation_failed": {
+      "status": 422,
+      "message": "Some values are not valid.",
+      "params": {},
+      "deprecated": false
+    }
+  },
+  "generic": {
+    "core": "Something went wrong. Try again later.",
+    "core.account": "Your account could not be updated. Try again.",
+    "core.field": "This value is not valid."
+  }
+}

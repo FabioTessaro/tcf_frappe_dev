@@ -1,0 +1,77 @@
+"""Launcher entries of every app (guide 33, CT-REG): the `portal_apps` hook.
+
+An app declares in its hooks.py what the launcher shows and to whom:
+
+    portal_apps = [
+        {"id": "hr", "title": "hr.app.title", "icon": "group", "route": "/hr",
+         "roles": ["HR User"]},
+    ]
+
+Being listed grants nothing (CT-REG-004): every API of the app still checks access.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+import frappe
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from @@APP@@.sdk.logging import get_logger
+
+_log = get_logger("@@APP@@.launcher")
+
+
+class PortalApp(BaseModel):
+    """One `portal_apps` entry (guide 33)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    title: str = Field(min_length=1)
+    icon: str = Field(pattern=r"^[a-z0-9_]+$")
+    route: str = Field(pattern=r"^/[a-z0-9/_-]*$")
+    roles: tuple[str, ...] = Field(min_length=1)
+    party_types: tuple[str, ...] = ()
+    requires_capabilities: tuple[str, ...] = ()
+
+    @field_validator("route")
+    @classmethod
+    def _portal_route(cls, route: str) -> str:
+        # Under the portal path, never Desk's /app (SYS-ACC-007).
+        if route == "/app" or route.startswith("/app/"):
+            raise ValueError("a portal route, not Desk's /app")
+        return route
+
+
+def declared_apps(entries: Iterable[Any] | None = None) -> list[PortalApp]:
+    """Every valid `portal_apps` entry of the installed apps (ENTRIES: the hook's values).
+
+    A malformed entry is logged and left out, so one app cannot break the launcher.
+    """
+    found: list[PortalApp] = []
+    for entry in frappe.get_hooks("portal_apps") if entries is None else entries:
+        try:
+            found.append(PortalApp.model_validate(entry))
+        except ValidationError as exc:
+            _log.warning(
+                "portal_app_invalid",
+                entry=entry,
+                errors=[".".join(map(str, e["loc"])) or "entry" for e in exc.errors()],
+            )
+    return found
+
+
+def apps_for(roles: Iterable[str], entries: Iterable[Any] | None = None) -> list[PortalApp]:
+    """The apps a user with ROLES may see, in declaration order (CT-REG-001).
+
+    Apps limited to party types or needing capabilities stay hidden until the party model and
+    capabilities exist (docs/conformance.md): failing closed.
+    """
+    held = set(roles)
+    return [
+        app
+        for app in declared_apps(entries)
+        if held.intersection(app.roles) and not app.party_types and not app.requires_capabilities
+    ]

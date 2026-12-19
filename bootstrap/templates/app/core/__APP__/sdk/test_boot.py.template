@@ -1,11 +1,20 @@
-"""Boot data per kind of user (CT-BOOT-001, CT-BOOT-002)."""
+"""Boot data per kind of user and the build identity (guide 32)."""
 
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from pydantic import BaseModel
 
-from @@APP@@.sdk.boot import boot
+from @@APP@@.sdk.boot import boot, build_id
+
+
+class Extra(BaseModel):
+    flag: bool = True
+
+
+def portal_boot() -> Extra:
+    return Extra()
 
 
 class TestBoot(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
@@ -15,16 +24,34 @@ class TestBoot(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_ct_boot_002_guests_get_no_session(self) -> None:
+    def test_ct_boot_002_guests_get_only_the_guest_column(self) -> None:
         with self.set_user("Guest"):
             data = boot()
-        self.assertEqual(set(data), {"csrf_token", "lang"})
+        self.assertEqual(set(data), {"csrf_token", "build_id", "lang", "available_languages"})
+        codes = [language["code"] for language in data["available_languages"]]
+        self.assertIn("en", codes)
 
     def test_ct_boot_001_logged_in_users_get_their_session(self) -> None:
         with self.set_user("Administrator"):
-            session = boot()["session"]
+            data = boot()
+        session = data["session"]
         self.assertEqual(session["user"], "Administrator")
         self.assertEqual(session["user_type"], "System User")
         full_name = frappe.db.get_value("User", "Administrator", "full_name")
         self.assertEqual(session["full_name"], full_name)
         self.assertIn("System Manager", session["roles"])
+        # Core's own part: the user's preferences (FE-SDK-004).
+        self.assertEqual(set(data["app_boot"]), {"@@APP@@"})
+        self.assertIsInstance(data["app_boot"]["@@APP@@"]["preferences"], dict)
+
+    def test_ct_boot_001_apps_add_data_through_portal_boot(self) -> None:
+        hooks = {"portal_boot": ["@@APP@@.sdk.test_boot.portal_boot"]}
+        with self.patch_hooks(hooks), self.set_user("Administrator"):
+            data = boot()
+        self.assertEqual(data["app_boot"]["@@APP@@"], {"flag": True})
+
+    def test_ct_boot_003_the_build_id_comes_from_the_site_configuration(self) -> None:
+        build_id.cache_clear()
+        self.addCleanup(build_id.cache_clear)
+        with patch.dict(frappe.local.conf, {"build_id": "1.2.3+abc"}):
+            self.assertEqual(build_id(), "1.2.3+abc")

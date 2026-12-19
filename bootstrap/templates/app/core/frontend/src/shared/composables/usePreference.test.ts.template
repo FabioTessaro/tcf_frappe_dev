@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick } from "vue";
+
+import {
+  flushPreferences,
+  forgetDevicePreferences,
+  isPreferenceKey,
+  readPreference,
+  resetPreferences,
+  SAVE_DELAY,
+  startAccountPreferences,
+  usePreference,
+  writePreference,
+  type SavePreferences,
+} from "./usePreference";
+
+const save = vi.fn<SavePreferences>(() => Promise.resolve());
+
+function signIn(values: Record<string, unknown> = {}) {
+  startAccountPreferences({ user: "u@example.com", values, save });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  save.mockClear();
+});
+
+afterEach(() => {
+  resetPreferences();
+  localStorage.clear();
+  vi.useRealTimers();
+});
+
+describe("usePreference (FE-SDK-004)", () => {
+  it("keys are <app>.<feature>.<name>", () => {
+    expect(isPreferenceKey("@@APP@@.launcher.recent")).toBe(true);
+    expect(isPreferenceKey("hr.leave_requests.list.columns")).toBe(true);
+    for (const key of ["recent", "@@APP@@.recent", "Hr.a.b", "a..b", "a.b.c d"])
+      expect(isPreferenceKey(key)).toBe(false);
+  });
+
+  it("reads the account's values and saves changes in one batch after the delay", async () => {
+    signIn({ "@@APP@@.parts.sizes": [40, 60] });
+    const scope = effectScope();
+    const sizes = scope.run(() => usePreference("@@APP@@.parts.sizes", [50, 50]));
+    const open = scope.run(() => usePreference("@@APP@@.parts.open", false));
+    expect(sizes?.value).toEqual([40, 60]);
+    if (sizes) sizes.value = [30, 70];
+    if (open) open.value = true;
+    await nextTick();
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+    expect(save).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith(
+      { "@@APP@@.parts.sizes": [30, 70], "@@APP@@.parts.open": true },
+      { keepalive: false },
+    );
+    // Account values never go to local storage.
+    expect(localStorage.length).toBe(0);
+    scope.stop();
+  });
+
+  it("a removed value is sent as null", async () => {
+    signIn({ "@@APP@@.parts.sort": { field: "a", order: "asc" } });
+    writePreference("@@APP@@.parts.sort", undefined);
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+    expect(save).toHaveBeenCalledWith({ "@@APP@@.parts.sort": null }, { keepalive: false });
+    expect(readPreference("@@APP@@.parts.sort")).toBeUndefined();
+  });
+
+  it("saves at once, with keepalive, when the page is hidden", async () => {
+    signIn();
+    writePreference("@@APP@@.parts.open", true);
+    window.dispatchEvent(new Event("pagehide"));
+    await Promise.resolve();
+    expect(save).toHaveBeenCalledWith({ "@@APP@@.parts.open": true }, { keepalive: true });
+  });
+
+  it("a failed save is retried with the next one", async () => {
+    signIn();
+    save.mockRejectedValueOnce(new Error("offline"));
+    writePreference("@@APP@@.parts.a", 1);
+    await flushPreferences();
+    writePreference("@@APP@@.parts.b", 2);
+    await flushPreferences();
+    expect(save).toHaveBeenLastCalledWith(
+      { "@@APP@@.parts.a": 1, "@@APP@@.parts.b": 2 },
+      { keepalive: false },
+    );
+  });
+
+  it("without an account (a guest) the value stays on this device", async () => {
+    const scope = effectScope();
+    const open = scope.run(() => usePreference("@@APP@@.parts.open", false));
+    if (open) open.value = true;
+    await nextTick();
+    expect(localStorage.getItem("portal:pref:@@APP@@.parts.open")).toBe("true");
+    expect(readPreference("@@APP@@.parts.open")).toBe(true);
+    scope.stop();
+  });
+
+  it("copyToDevice keeps a copy for the sign-in pages, used until the account has one", () => {
+    localStorage.setItem("portal:pref:@@APP@@.appearance.theme", '"dark"');
+    signIn();
+    const options = { copyToDevice: true };
+    expect(readPreference("@@APP@@.appearance.theme", options)).toBe("dark");
+    writePreference("@@APP@@.appearance.theme", "light", options);
+    expect(localStorage.getItem("portal:pref:@@APP@@.appearance.theme")).toBe('"light"');
+    expect(readPreference("@@APP@@.appearance.theme", options)).toBe("light");
+  });
+
+  it("device scope stays in this browser, per user, and is never sent", async () => {
+    signIn();
+    writePreference("@@APP@@.confirm.delete", "2026-12-16", { scope: "device" });
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+    expect(save).not.toHaveBeenCalled();
+    expect(localStorage.getItem("portal:pref:u@example.com:@@APP@@.confirm.delete")).toBe(
+      '"2026-12-16"',
+    );
+    resetPreferences();
+    expect(readPreference("@@APP@@.confirm.delete", { scope: "device" })).toBeUndefined();
+  });
+
+  it("forgets device preferences by prefix, for every user", () => {
+    signIn();
+    writePreference("@@APP@@.confirm.a", 1, { scope: "device" });
+    writePreference("@@APP@@.other.b", 1, { scope: "device" });
+    forgetDevicePreferences("@@APP@@.confirm.");
+    expect(readPreference("@@APP@@.confirm.a", { scope: "device" })).toBeUndefined();
+    expect(readPreference("@@APP@@.other.b", { scope: "device" })).toBe(1);
+  });
+
+  it("drops stored values that fail validation", () => {
+    signIn({ "@@APP@@.side.width": "wide" });
+    const isNumber = (value: unknown): value is number => typeof value === "number";
+    const scope = effectScope();
+    const width = scope.run(() =>
+      usePreference("@@APP@@.side.width", 240, { validate: isNumber }),
+    );
+    expect(width?.value).toBe(240);
+    scope.stop();
+  });
+
+  it("keeps nothing without a key or with a malformed one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    signIn();
+    const scope = effectScope();
+    const plain = scope.run(() => usePreference(undefined, 1));
+    const bad = scope.run(() => usePreference("not-a-key", 1));
+    if (plain) plain.value = 2;
+    if (bad) bad.value = 2;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+    expect(save).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+    scope.stop();
+  });
+});

@@ -1,0 +1,26 @@
+"""Turn on Frappe's login lockout and password policy (SEC-BASE-002, SEC-RATE-004).
+
+Runs on install (hooks.py: after_install) and once on existing sites (patches.txt).
+"""
+
+import frappe
+
+from @@APP@@.auth.constants import (
+    LOCK_SECONDS,
+    LOGIN_ATTEMPTS_BEFORE_LOCK,
+    MINIMUM_PASSWORD_SCORE,
+)
+
+
+def execute() -> None:
+    # Set directly: a site whose setup wizard has not run cannot save System Settings yet.
+    frappe.db.set_single_value(
+        "System Settings",
+        {
+            "allow_consecutive_login_attempts": LOGIN_ATTEMPTS_BEFORE_LOCK,
+            "allow_login_after_fail": LOCK_SECONDS,
+            "enable_password_policy": 1,
+            "minimum_password_score": str(MINIMUM_PASSWORD_SCORE),
+        },
+    )
+    frappe.clear_cache()

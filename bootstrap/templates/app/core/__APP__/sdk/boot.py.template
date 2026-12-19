@@ -1,23 +1,61 @@
-"""Boot data of the portal page (CT-BOOT-001).
+"""Boot data of the portal page and the build identity (guide 32).
 
-Guests get only the guest column of guide 32 (CT-BOOT-002, SYS-ACC-004).
+Guests get only the guest column of guide 32 (CT-BOOT-002, SYS-ACC-004). Apps add their own
+data for logged-in users through the `portal_boot` hook (CT-BOOT-001): dotted paths of
+functions that take no argument and return a pydantic model, found under `app_boot.<app>`.
+
+    portal_boot = ["hr.hr_shared.boot.portal_boot"]
 """
 
+from __future__ import annotations
+
+import functools
+import subprocess  # noqa: S404 — git, only where no build id is configured (development)
+from pathlib import Path
 from typing import Any
 
 import frappe
+from pydantic import BaseModel
+
+import @@APP@@
 
 
 def boot() -> dict[str, Any]:
     """Return the boot data of the current request."""
     data: dict[str, Any] = {
         "csrf_token": frappe.sessions.get_csrf_token(),
+        "build_id": build_id(),
         "lang": frappe.local.lang,
+        "available_languages": available_languages(),
     }
     user = frappe.session.user
     if user != "Guest":
         data["session"] = _session(user)
+        data["app_boot"] = _app_boot()
     return data
+
+
+@functools.cache
+def build_id() -> str:
+    """The deployed platform build (CT-BOOT-003): `build_id` in the site configuration, set by
+    the deploy; in development the core version and its git commit."""
+    configured = frappe.conf.get("build_id")
+    if configured:
+        return str(configured)
+    return f"{@@APP@@.__version__}+{_git_commit() or 'dev'}"
+
+
+def available_languages() -> list[dict[str, str]]:
+    """Languages enabled on the site, as code and name; the portal offers those it has
+    strings for."""
+    # perm-bypass: public reference data, needed before login.
+    rows = frappe.get_all(
+        "Language",
+        filters={"enabled": 1},
+        fields=["language_code as code", "language_name as name"],
+        order_by="language_code asc",
+    )
+    return [{"code": row.code, "name": row.name} for row in rows]
 
 
 def _session(user: str) -> dict[str, Any]:
@@ -28,3 +66,29 @@ def _session(user: str) -> dict[str, Any]:
         "roles": frappe.get_roles(user),
         "user_type": user_type,
     }
+
+
+def _app_boot() -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    for app in frappe.get_installed_apps():
+        for path in frappe.get_hooks("portal_boot", app_name=app):
+            result = frappe.get_attr(path)()
+            if not isinstance(result, BaseModel):
+                raise TypeError(f"portal_boot {path} must return a pydantic model (CT-BOOT-001)")
+            data.setdefault(app, {}).update(result.model_dump(mode="json"))
+    return data
+
+
+def _git_commit() -> str | None:
+    try:
+        result = subprocess.run(  # noqa: S603 — fixed arguments
+            ["git", "rev-parse", "--short", "HEAD"],  # noqa: S607 — git from PATH
+            cwd=Path(@@APP@@.__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    return result.stdout.strip() or None

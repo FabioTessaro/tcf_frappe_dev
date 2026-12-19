@@ -1,0 +1,73 @@
+// role-guard (guide 401): an app route opens only with one of its roles, and
+// not at all for party types until the party model exists; otherwise the
+// not-found view, at the same address (FE-SHELL-002).
+import { enableAutoUnmount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fakeSession, mountPortal, resetPortal } from "@tests/utils/portal";
+import { fakeMatchMedia } from "@tests/utils/render";
+
+import launcher from "@/platform/launcher/locales/en.json";
+import type { AppManifest } from "@sdk";
+
+vi.mock("virtual:portal-registry", () => ({ apps: [], locales: [] }));
+
+enableAutoUnmount(afterEach);
+beforeEach(() => vi.stubGlobal("matchMedia", fakeMatchMedia().matchMedia));
+afterEach(() => {
+  resetPortal();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+function app(id: string, extra: Partial<AppManifest> = {}): AppManifest {
+  return {
+    id,
+    title: `${id}.title`,
+    icon: "apps",
+    basePath: `/${id}`,
+    navigation: [],
+    routes: [{ path: "", name: `${id}-home`, component: { template: `<h1>${id} home</h1>` } }],
+    ...extra,
+  };
+}
+
+const manifests = [
+  app("hr", { roles: ["HR User", "HR Manager"] }),
+  app("handbook"),
+  app("suppliers", { roles: ["Purchase User"], partyTypes: ["supplier"] }),
+];
+
+describe("role-guard", () => {
+  it("opens an app for a user with one of its roles", async () => {
+    const { wrapper } = await mountPortal("/hr", { session: fakeSession(["HR User"]), manifests });
+    expect(wrapper.get("h1").text()).toBe("hr home");
+  });
+
+  it("opens an app without roles for every signed-in user", async () => {
+    const { wrapper } = await mountPortal("/handbook", { session: fakeSession(), manifests });
+    expect(wrapper.get("h1").text()).toBe("handbook home");
+  });
+
+  it("shows not found, at the same address, to a user without the role (FE-SHELL-006)", async () => {
+    const { wrapper, router } = await mountPortal("/hr?tab=1", {
+      session: fakeSession(["Employee"]),
+      manifests,
+    });
+    expect(wrapper.get("h1").text()).toBe(launcher.@@APP@@.launcher.not_found.title);
+    expect(router.currentRoute.value.fullPath).toBe("/hr?tab=1");
+  });
+
+  it("keeps a party-type app closed even with the role", async () => {
+    const { wrapper } = await mountPortal("/suppliers", {
+      session: fakeSession(["Purchase User"]),
+      manifests,
+    });
+    expect(wrapper.get("h1").text()).toBe(launcher.@@APP@@.launcher.not_found.title);
+  });
+
+  it("sends a guest to login first", async () => {
+    const { router } = await mountPortal("/hr", { manifests });
+    expect(router.currentRoute.value.name).toBe("login");
+  });
+});

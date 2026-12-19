@@ -1,0 +1,18 @@
+"""Typed accessor of Core Settings (DOM-SET-001, DOM-SET-002)."""
+
+from pydantic import BaseModel, ConfigDict
+
+from @@APP@@.sdk.settings import SettingsAccessor
+
+
+class CoreSettings(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    # Requests per minute of each rate tier (guide 307).
+    rate_limit_default: int = 600
+    rate_limit_write: int = 120
+    rate_limit_expensive: int = 10
+    rate_limit_guest: int = 30
+
+
+settings = SettingsAccessor("Core Settings", CoreSettings)

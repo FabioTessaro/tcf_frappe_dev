@@ -7,7 +7,7 @@ import { appRoutes } from "./register-apps";
 const layout = { template: "<div />" };
 
 describe("appRoutes", () => {
-  it("gives every app a subtree under its base path", () => {
+  it("gives every app a lazy subtree under its base path (FE-COMP-003)", () => {
     const view = () => Promise.resolve(layout);
     const manifest = defineApp({
       id: "hr",

@@ -1,0 +1,21 @@
+// The signed-in user's preferences (FE-SDK-004): read from core's part of the
+// boot data (CT-BOOT-001) before anything is drawn, so saved layouts and the
+// theme show from the first paint; changes are saved through the account
+// feature. Guests keep theirs on this device.
+import { startAccountPreferences, type SavePreferences } from "@shared/composables";
+import { boot as pageBoot, type BootData } from "@shared/frappe";
+
+import { saveAccountPreferences } from "@/platform/account";
+
+export function installPreferences(
+  boot: BootData = pageBoot,
+  save: SavePreferences = (values, options) => saveAccountPreferences(values, options),
+): void {
+  if (!boot.session) return;
+  const stored = boot.app_boot?.@@APP@@?.preferences;
+  const values =
+    typeof stored === "object" && stored !== null && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>)
+      : {};
+  startAccountPreferences({ user: boot.session.user, values, save });
+}

@@ -1,0 +1,17 @@
+"""Audit Event: written once by the audit service, never changed or deleted (SEC-AUD-007)."""
+
+from frappe.model.document import Document
+
+from @@APP@@.audit.errors import AuditErrors
+
+
+class AuditEvent(Document):  # type: ignore[misc]  # Frappe is untyped
+    def validate(self) -> None:
+        if not self.is_new():
+            raise AuditErrors.IMMUTABLE()
+
+    def on_trash(self) -> None:
+        raise AuditErrors.IMMUTABLE()
+
+    def before_rename(self, *args: object, **kwargs: object) -> None:
+        raise AuditErrors.IMMUTABLE()

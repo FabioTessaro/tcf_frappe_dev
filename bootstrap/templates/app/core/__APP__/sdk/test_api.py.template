@@ -1,0 +1,106 @@
+"""API decorators (guide 202 `sdk.api`): session, roles, validation, output, envelope."""
+
+import json
+from typing import Any
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from pydantic import BaseModel, Field
+from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.sdk.api import guest_api, portal_api, registry
+from @@APP@@.sdk.errors import CoreErrors
+from @@APP@@.sdk.testing import make_user
+
+
+class EchoIn(BaseModel):
+    text: str = Field(max_length=5)
+
+
+class EchoOut(BaseModel):
+    text: str
+    user: str
+
+
+@portal_api()
+def echo(data: EchoIn) -> EchoOut:
+    return EchoOut(text=data.text, user=frappe.session.user)
+
+
+@portal_api(roles=["System Manager"], write=True)
+def managers_only() -> None:
+    frappe.db.set_value("User", "Administrator", "bio", "changed by a failing call")
+    raise CoreErrors.CONFLICT()
+
+
+@portal_api()
+def wrong_output() -> EchoOut:
+    return {"text": "x"}  # type: ignore[return-value]  # the decorator must refuse it
+
+
+@guest_api()
+def ping() -> None:
+    return None
+
+
+def body(response: Any) -> dict[str, Any]:
+    assert isinstance(response, Response)
+    error: dict[str, Any] = json.loads(response.get_data())["error"]
+    return error
+
+
+class TestApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.member = make_user("api-member@example.com")
+
+    def test_be_api_001_portal_methods_need_a_session(self) -> None:
+        with self.set_user("Guest"):
+            error = body(echo(text="hi"))
+        self.assertEqual(error["code"], "core.session_expired")
+
+    def test_be_lay_005_input_and_output_are_models(self) -> None:
+        with self.set_user(self.member):
+            self.assertEqual(echo(text="hi"), {"text": "hi", "user": self.member})
+            error = body(echo(text="far too long"))
+        self.assertEqual(error["code"], "core.validation_failed")
+        self.assertEqual(error["fields"][0]["field"], "text")
+        self.assertEqual(error["fields"][0]["code"], "core.field.too_long")
+
+    def test_be_lay_005_an_undeclared_output_is_an_internal_error(self) -> None:
+        with self.set_user(self.member):
+            self.assertEqual(body(wrong_output())["code"], "core.internal")
+
+    def test_be_sdk_002_roles_are_checked(self) -> None:
+        with self.set_user(self.member):
+            self.assertEqual(body(managers_only())["code"], "core.forbidden")
+
+    def test_ct_err_001_a_failure_rolls_back_and_answers_with_the_envelope(self) -> None:
+        bio = frappe.db.get_value("User", "Administrator", "bio")
+        with self.set_user("Administrator"):
+            response = managers_only()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(body(response)["code"], "core.conflict")
+        self.assertEqual(frappe.db.get_value("User", "Administrator", "bio"), bio)
+
+    def test_be_sdk_002_methods_are_whitelisted_and_registered(self) -> None:
+        self.assertIn(echo, frappe.whitelisted)
+        self.assertNotIn(echo, frappe.guest_methods)
+        self.assertIn(ping, frappe.guest_methods)
+        self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[managers_only], ["POST"])
+        self.assertEqual(registry["@@APP@@.sdk.test_api.echo"], "portal")
+        self.assertEqual(registry["@@APP@@.sdk.test_api.ping"], "guest")
+        with self.set_user("Guest"):
+            self.assertIsNone(ping())
+
+    def test_be_lay_005_methods_take_one_model_at_most(self) -> None:
+        with self.assertRaises(TypeError):
+
+            @portal_api()
+            def two(a: EchoIn, b: EchoIn) -> None: ...
+
+        with self.assertRaises(TypeError):
+
+            @portal_api()
+            def untyped(a: str) -> None: ...

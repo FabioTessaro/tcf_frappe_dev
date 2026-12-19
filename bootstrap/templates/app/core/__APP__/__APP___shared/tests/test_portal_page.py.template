@@ -1,0 +1,31 @@
+"""Portal page controller: the server layer of the login wall (SYS-ACC-002, SYS-ACC-003)."""
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.www import portal
+
+
+class TestPortalPage(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def location(self, app_path: str) -> str | None:
+        frappe.local.flags.redirect_location = None
+        try:
+            portal._redirect(app_path)
+        except frappe.Redirect as redirect:
+            self.assertEqual(redirect.http_status_code, 302)
+            return str(frappe.local.flags.redirect_location)
+        return None
+
+    def test_sys_acc_002_guests_go_to_login_remembering_the_path(self) -> None:
+        with self.set_user("Guest"), patch.object(frappe, "request", None):
+            self.assertEqual(self.location(""), "/portal/login")
+            self.assertEqual(self.location("hr/leave"), "/portal/login?redirect=%2Fhr%2Fleave")
+            self.assertIsNone(self.location("login"))
+
+    def test_sys_acc_001_logged_in_users_skip_the_auth_pages(self) -> None:
+        with self.set_user("Administrator"):
+            self.assertEqual(self.location("login"), "/portal")
+            self.assertIsNone(self.location(""))
+            self.assertIsNone(self.location("hr/leave"))

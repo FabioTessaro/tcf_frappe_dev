@@ -26,6 +26,7 @@ playwright-report/
 /@@APP@@/www/portal.html
 /frontend/.cache/
 /frontend/src/icon-names.d.ts
+/frontend/src/assets/icons/material-symbols/generated/
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@
 

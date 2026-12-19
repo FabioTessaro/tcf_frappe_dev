@@ -12,3 +12,6 @@ Platform Architecture Guide (rule `FND-GOV-004`).
 |---|---|---|
 | [0001](0001-pre-production-inactive-steps.md) | Pre-production: steps with nothing to act on are inactive | accepted |
 | [0002](0002-recipes-run-in-place.md) | Recipes run where they are started | accepted |
+@@IF IS_CORE@@
+| [0003](0003-core-request-hooks.md) | Core's request hooks | accepted |
+@@ENDIF IS_CORE@@

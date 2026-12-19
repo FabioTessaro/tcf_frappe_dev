@@ -1,10 +1,17 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { render } from "@tests/utils/render";
+
+import en from "../../locales/en.json";
 
 import LauncherView from "./LauncherView.vue";
 
-describe("LauncherView", () => {
-  it("renders", () => {
-    expect(mount(LauncherView).exists()).toBe(true);
+enableAutoUnmount(afterEach);
+
+describe("LauncherView (placeholder)", () => {
+  it("shows the home page's title", () => {
+    const wrapper = render(LauncherView, {}, en);
+    expect(wrapper.get("h1").text()).toBe(en.@@APP@@.launcher.title);
   });
 });

@@ -1,0 +1,178 @@
+"""API decorators (guide 202 `sdk.api`, guide 204).
+
+    @portal_api(roles=[HR_USER])
+    def get_leave_request(data: LeaveRequestRef) -> LeaveRequestOut: ...
+
+    @portal_api(write=True)
+    def submit_leave_request(data: LeaveRequestIn) -> LeaveRequestOut: ...
+
+Each decorator applies `frappe.whitelist` itself (BE-SDK-002) and:
+- requires a session (portal) or allows guests (guest; BE-API-020, BE-API-022);
+- checks the roles (UX checks in the portal are never security, SEC-MOD-005);
+- applies its rate tier with Frappe's rate limiter, limits from Core Settings (guide 307);
+- validates the request against the function's one pydantic parameter (BE-LAY-005): the
+  request's fields are the model's fields;
+- checks that the result is the declared output model and returns it as JSON;
+- turns every failure into the error envelope with a catalog code (CT-ERR-001), after
+  rolling the transaction back.
+"""
+
+from __future__ import annotations
+
+import inspect
+import warnings
+from collections.abc import Callable, Iterable
+from typing import Any, Literal, get_type_hints
+
+import frappe
+from frappe.rate_limiter import rate_limit
+from pydantic import BaseModel
+from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.sdk.errors import CoreErrors, from_exception
+
+Tier = Literal["default", "write", "expensive", "guest"]
+Surface = Literal["portal", "guest"]
+
+RATE_WINDOW_SECONDS = 60
+
+# Dotted paths of every method declared through these decorators, by surface: the request
+# guard allows external users exactly these (SEC-MOD-021).
+registry: dict[str, Surface] = {}
+
+
+def portal_api(
+    *,
+    roles: Iterable[str] = (),
+    write: bool = False,
+    rate: Tier | None = None,
+    deprecated_since: str | None = None,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """A portal API method (BE-API-001): session required, never guests.
+
+    ROLES: the user needs one of them (none: any logged-in user). WRITE: POST only, tier
+    `write`; reads also answer GET, tier `default` (SEC-RATE-001). DEPRECATED_SINCE: the
+    platform version that replaced it with `<name>_v2` (BE-API-002).
+    """
+    tier: Tier = rate or ("write" if write else "default")
+    return _decorator("portal", frozenset(roles), write, tier, deprecated_since)
+
+
+def guest_api(
+    *, write: bool = False, rate: Tier = "guest"
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """A guest-reachable method: only in `<site-app>/api/public.py` and in core's auth
+    endpoints (BE-API-020, BE-API-022). Rate limited per IP address."""
+    return _decorator("guest", frozenset(), write, rate, None)
+
+
+def _decorator(
+    surface: Surface,
+    roles: frozenset[str],
+    write: bool,
+    tier: Tier,
+    deprecated_since: str | None,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
+        path = f"{fn.__module__}.{fn.__qualname__}"
+        input_name, input_model, output_model = _signature(fn, path)
+        limited = rate_limit(
+            limit=lambda: _limit(tier),
+            seconds=RATE_WINDOW_SECONDS,
+            ip_based=surface == "guest",
+            user_based=surface != "guest",
+            endpoint=path,
+        )(fn)
+
+        def method(**kwargs: Any) -> Any:
+            try:
+                if surface == "portal":
+                    _check_session(roles)
+                if deprecated_since:
+                    warnings.warn(
+                        f"{path} is deprecated since {deprecated_since} (BE-API-002)",
+                        DeprecationWarning,
+                        stacklevel=1,
+                    )
+                args = {}
+                if input_model is not None:
+                    args[input_name] = input_model.model_validate(_fields(kwargs))
+                result = limited(**args)
+                return _output(result, output_model, path)
+            except Exception as exc:  # every failure becomes an envelope (CT-ERR-001)
+                return _failure(exc)
+
+        # Frappe passes the request's fields as keyword arguments; the signature says so,
+        # (no __wrapped__: Frappe would read the inner function's parameters instead).
+        method.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
+            [inspect.Parameter("kwargs", inspect.Parameter.VAR_KEYWORD)]
+        )
+        method.__module__ = fn.__module__
+        method.__name__ = fn.__name__
+        method.__qualname__ = fn.__qualname__
+        method.__doc__ = fn.__doc__
+        method.platform_api = surface  # type: ignore[attr-defined]  # read by the contract tests
+        registry[path] = surface
+        methods = ["POST"] if write else ["GET", "POST"]
+        whitelisted: Callable[..., Any] = frappe.whitelist(
+            allow_guest=surface == "guest", methods=methods
+        )(method)
+        return whitelisted
+
+    return decorate
+
+
+def _signature(
+    fn: Callable[..., Any], path: str
+) -> tuple[str, type[BaseModel] | None, type[BaseModel] | None]:
+    hints = get_type_hints(fn)
+    output = hints.pop("return", None)
+    params = list(inspect.signature(fn).parameters)
+    if len(params) > 1 or any(
+        not (isinstance(hints.get(p), type) and issubclass(hints[p], BaseModel)) for p in params
+    ):
+        raise TypeError(f"{path}: take at most one parameter, a pydantic model (BE-LAY-005)")
+    if output not in (None, type(None)) and not (
+        isinstance(output, type) and issubclass(output, BaseModel)
+    ):
+        raise TypeError(f"{path}: return a pydantic model or None (BE-LAY-005)")
+    output_model = output if isinstance(output, type) and issubclass(output, BaseModel) else None
+    return (params[0], hints[params[0]], output_model) if params else ("", None, output_model)
+
+
+def _fields(kwargs: dict[str, Any]) -> dict[str, Any]:
+    # Frappe adds the method name to the request's fields.
+    return {k: v for k, v in kwargs.items() if k != "cmd"}
+
+
+def _check_session(roles: frozenset[str]) -> None:
+    if frappe.session.user in (None, "Guest"):
+        raise CoreErrors.SESSION_EXPIRED()
+    if roles and not roles.intersection(frappe.get_roles()):
+        raise CoreErrors.FORBIDDEN()
+
+
+def _limit(tier: Tier) -> int:
+    from @@APP@@.interface.settings import settings  # the sdk is imported by settings' module
+
+    limit: int = getattr(settings(), f"rate_limit_{tier}")
+    return limit
+
+
+def _output(result: Any, model: type[BaseModel] | None, path: str) -> Any:
+    if model is None:
+        if result is not None:
+            raise TypeError(f"{path} returned a value but declares no output model (BE-LAY-005)")
+        return None
+    if not isinstance(result, model):
+        raise TypeError(f"{path} returned {type(result).__name__}, not {model.__name__}")
+    return result.model_dump(mode="json")
+
+
+def _failure(exc: Exception) -> Response:
+    # Roll back first: an unexpected error's Error Log entry (from_exception) must survive.
+    frappe.db.rollback()
+    error = from_exception(exc)
+    # Messages queued with msgprint would reach no one: the envelope replaces Frappe's response.
+    frappe.local.message_log = []
+    return error.response()

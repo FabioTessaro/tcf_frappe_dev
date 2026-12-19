@@ -1,0 +1,101 @@
+"""Structured logging: real loggers, real files, real levels (SEC-OBS-001, 002, 005)."""
+
+import json
+import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.sdk.logging import JsonFormatter, configured_level, get_logger, trace_id
+from @@APP@@.sdk.testing import captured_log
+
+NAME = "@@APP@@.logtest"
+REQUIRED = {
+    "timestamp",
+    "level",
+    "logger",
+    "app",
+    "feature",
+    "event",
+    "error_code",
+    "trace_id",
+    "user",
+    "site",
+}
+
+
+class TestLogging(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_obs_002_a_line_is_json_with_the_required_fields(self) -> None:
+        with captured_log(NAME) as lines:
+            get_logger(NAME).warning("thing_refused", code="core.forbidden", record="R-1")
+        line = lines[0]
+        self.assertLessEqual(REQUIRED, set(line))
+        self.assertEqual(
+            {k: line[k] for k in ("level", "logger", "app", "feature", "event", "error_code")},
+            {
+                "level": "WARNING",
+                "logger": NAME,
+                "app": "@@APP@@",
+                "feature": "logtest",
+                "event": "thing_refused",
+                "error_code": "core.forbidden",
+            },
+        )
+        self.assertEqual(line["trace_id"], trace_id())  # SEC-OBS-001
+        self.assertEqual((line["user"], line["site"]), (frappe.session.user, frappe.local.site))
+        self.assertEqual(line["record"], "R-1")
+
+    def test_sec_obs_002_lines_reach_the_bench_and_site_files(self) -> None:
+        log = get_logger(NAME)
+        handlers = [h for h in log.logger.handlers if isinstance(h, RotatingFileHandler)]
+        files = {Path(h.baseFilename).resolve() for h in handlers}
+        self.assertEqual(
+            files,
+            {
+                Path(frappe.utils.get_bench_path(), "logs", f"{NAME}.log").resolve(),
+                Path(frappe.get_site_path("logs", f"{NAME}.log")).resolve(),
+            },
+        )
+        marker = frappe.generate_hash(length=12)
+        log.info("file_check", marker=marker)
+        for handler in handlers:
+            handler.flush()
+            last = Path(handler.baseFilename).read_text().splitlines()[-1]
+            self.assertEqual(json.loads(last)["marker"], marker, handler.baseFilename)
+
+    def test_info_lines_are_kept_whatever_frappes_default(self) -> None:
+        # Frappe's default is WARNING under `bench start` and ERROR in production.
+        # A new logger each time, so Frappe creates it with that default.
+        for frappe_level in (logging.WARNING, logging.ERROR):
+            name = f"{NAME}_{logging.getLevelName(frappe_level).lower()}"
+            with patch.object(frappe, "log_level", frappe_level), captured_log(name) as lines:
+                get_logger(name).info("kept")
+            self.assertEqual([line["event"] for line in lines], ["kept"], frappe_level)
+
+    def test_the_level_follows_platform_log_level(self) -> None:
+        with (
+            patch.dict(frappe.conf, {"platform_log_level": "warning"}),
+            captured_log(NAME) as lines,
+        ):
+            get_logger(NAME).info("dropped")
+            get_logger(NAME).warning("kept")
+        self.assertEqual([line["event"] for line in lines], ["kept"])
+        with patch.dict(frappe.conf, {"platform_log_level": "loud"}):
+            self.assertEqual(configured_level(), logging.INFO)
+
+    def test_the_site_is_looked_up_on_every_line(self) -> None:
+        # One process serves several sites: a logger kept from the first one would write
+        # every site's lines into that site's folder.
+        log = get_logger(NAME)
+        with patch("frappe.logger", wraps=frappe.logger) as lookup:
+            log.info("one")
+            log.info("two")
+        self.assertEqual(lookup.call_count, 2)
+        self.assertTrue(all(call.kwargs == {"allow_site": True} for call in lookup.call_args_list))
+
+    def test_a_plain_record_still_formats(self) -> None:
+        record = logging.LogRecord(NAME, logging.INFO, __file__, 1, "raw", None, None)
+        self.assertEqual(json.loads(JsonFormatter().format(record))["event"], "raw")

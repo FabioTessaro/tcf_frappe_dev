@@ -1,0 +1,82 @@
+{
+ "actions": [],
+ "creation": "2026-12-14 12:00:00.000000",
+ "description": "Settings of the core app, changed by administrators at runtime (DOM-SET-001).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "rate_limits_section",
+  "rate_limit_default",
+  "rate_limit_write",
+  "rate_limits_column",
+  "rate_limit_expensive",
+  "rate_limit_guest"
+ ],
+ "fields": [
+  {
+   "description": "Limits of the API rate tiers (SEC-RATE-002, guide 307).",
+   "fieldname": "rate_limits_section",
+   "fieldtype": "Section Break",
+   "label": "Rate limits (requests per minute)"
+  },
+  {
+   "default": "600",
+   "description": "Reads.",
+   "fieldname": "rate_limit_default",
+   "fieldtype": "Int",
+   "label": "Default (per user)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "default": "120",
+   "description": "Writes.",
+   "fieldname": "rate_limit_write",
+   "fieldtype": "Int",
+   "label": "Write (per user)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "rate_limits_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "10",
+   "description": "Exports, reports, bulk actions.",
+   "fieldname": "rate_limit_expensive",
+   "fieldtype": "Int",
+   "label": "Expensive (per user)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "default": "30",
+   "description": "Login and password reset.",
+   "fieldname": "rate_limit_guest",
+   "fieldtype": "Int",
+   "label": "Guest (per IP address)",
+   "non_negative": 1,
+   "reqd": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "@@APP_MODULE@@ Shared",
+ "name": "Core Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

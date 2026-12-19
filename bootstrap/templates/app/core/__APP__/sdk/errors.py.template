@@ -1,0 +1,275 @@
+"""Error catalog and error envelope (guide 30).
+
+Each app declares its codes in an `ErrorCatalog` subclass (`<feature>/errors.py`,
+or `<app>_shared/errors.py` for codes of several features):
+
+    class LeaveErrors(ErrorCatalog):
+        namespace = "hr.leave_requests"
+        OVERLAPPING_DATES = ErrorCode(409, N_("Overlaps a request from {start} to {end}"), Dates)
+
+and raises them (CT-ERR-005): `raise LeaveErrors.OVERLAPPING_DATES(start=…, end=…)`. The
+code is `hr.leave_requests.overlapping_dates`. Codes are checked unique when their module is
+imported (CT-ERR-004). Messages are marked with `N_` so they reach the .pot file; the portal
+shows its own translation, generated from this catalog (CT-ERR-008, FE-I18N-006).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from typing import Any, ClassVar
+
+import frappe
+import pydantic
+from frappe import _
+from frappe.utils.translations import N_
+from pydantic import BaseModel, ConfigDict
+from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.sdk.logging import get_logger, trace_id
+
+_log = get_logger("@@APP@@.sdk")
+
+_SEGMENT = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+class NoParams(BaseModel):
+    """Params model of a code without parameters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ErrorCode:
+    """One catalog code: HTTP status, English message template, params model (guide 30)."""
+
+    code: str
+    namespace: str
+
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        params: type[BaseModel] = NoParams,
+        *,
+        deprecated: bool = False,
+    ) -> None:
+        self.status = status
+        self.message = message
+        self.params = params
+        # CT-ERR-003: retired codes stay declared, marked deprecated, for one release cycle.
+        self.deprecated = deprecated
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        namespace = getattr(owner, "namespace", "")
+        self.namespace = namespace
+        self.code = f"{namespace}.{name.lower()}"
+        _register(self, f"{owner.__module__}.{owner.__qualname__}")
+
+    def __call__(self, *, fields: list[FieldError] | None = None, **params: Any) -> AppError:
+        return AppError(self, self.params(**params), fields or [])
+
+    def __repr__(self) -> str:
+        return f"ErrorCode({self.code!r})"
+
+
+class ErrorCatalog:
+    """Base of every app's catalog: set `namespace` and declare `ErrorCode` attributes.
+
+    `generic` is the namespace's fallback message, shown for a code the portal does not
+    know yet (CT-ERR-006).
+    """
+
+    namespace: ClassVar[str]
+    generic: ClassVar[str | None] = None
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        namespace = cls.__dict__.get("namespace")
+        if not isinstance(namespace, str) or not all(
+            _SEGMENT.match(s) for s in namespace.split(".")
+        ):
+            raise TypeError(
+                f"{cls.__qualname__}: namespace {namespace!r} is not valid (CT-ERR-002)"
+            )
+        if cls.generic is not None and "generic" in cls.__dict__:
+            _GENERIC[namespace] = cls.generic
+
+
+# code → (code, declaring catalog); namespace → generic message.
+_CODES: dict[str, tuple[ErrorCode, str]] = {}
+_GENERIC: dict[str, str] = {}
+
+
+def _register(code: ErrorCode, owner: str) -> None:
+    if not all(_SEGMENT.match(s) for s in code.code.split(".")):
+        raise TypeError(f"{owner}: code {code.code!r} is not valid (CT-ERR-002)")
+    existing = _CODES.get(code.code)
+    # A module imported again (reloads in development) declares the same codes again.
+    if existing and existing[1] != owner:
+        raise TypeError(
+            f"error code {code.code} is declared twice: {existing[1]}, {owner} (CT-ERR-004)"
+        )
+    _CODES[code.code] = (code, owner)
+
+
+def declared_codes() -> dict[str, ErrorCode]:
+    """Every code declared by the catalogs imported so far."""
+    return {name: entry[0] for name, entry in sorted(_CODES.items())}
+
+
+def generic_messages() -> dict[str, str]:
+    """The generic message of each namespace that declares one."""
+    return dict(sorted(_GENERIC.items()))
+
+
+@dataclass(frozen=True)
+class FieldError:
+    """One invalid input field: the field name and a `core.field.*` code (FE-CLI-003)."""
+
+    field: str
+    code: str
+    params: dict[str, Any] = dataclass_field(default_factory=dict)
+
+
+class AppError(frappe.ValidationError):  # type: ignore[misc]  # Frappe is untyped
+    """A catalog error. Raised in Desk it shows its translated message (CT-ERR-005)."""
+
+    def __init__(self, code: ErrorCode, params: BaseModel, fields: list[FieldError]) -> None:
+        self.code = code
+        self.params = params.model_dump(mode="json")
+        self.fields = fields
+        self.http_status_code = code.status
+        super().__init__(self.message)
+        # As frappe.throw does: Desk shows the queued message. The sdk decorators and the
+        # request hooks answer with the envelope instead and drop it.
+        if getattr(frappe.local, "message_log", None) is not None:
+            frappe.msgprint(self.message, title=_("Error"), indicator="red")
+
+    @property
+    def message(self) -> str:
+        """The message in the user's language (logs, Desk, clients without a catalog)."""
+        return str(_(self.code.message)).format(**self.params)
+
+    def envelope(self) -> dict[str, Any]:
+        """The error envelope of guide 30."""
+        return {
+            "error": {
+                "code": self.code.code,
+                "params": self.params,
+                "message": self.message,
+                "fields": [
+                    {"field": f.field, "code": f.code, "params": f.params} for f in self.fields
+                ],
+                "trace_id": trace_id(),
+            }
+        }
+
+    def response(self) -> Response:
+        """The envelope as an HTTP response with the code's status."""
+        return Response(
+            json.dumps(self.envelope(), default=str),
+            status=self.code.status,
+            mimetype="application/json",
+        )
+
+
+# --- core codes (guide 30) -------------------------------------------------------------
+
+
+class RetryAfter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    retry_after: int
+
+
+class CoreErrors(ErrorCatalog):
+    namespace = "core"
+    generic = N_("Something went wrong. Try again later.")
+
+    NOT_FOUND = ErrorCode(404, N_("This record does not exist or you cannot see it."))
+    FORBIDDEN = ErrorCode(403, N_("You are not allowed to do this."))
+    SESSION_EXPIRED = ErrorCode(401, N_("Your session has expired. Sign in again."))
+    CONFLICT = ErrorCode(409, N_("Someone else changed this record. Reload it and try again."))
+    VALIDATION_FAILED = ErrorCode(422, N_("Some values are not valid."))
+    RATE_LIMITED = ErrorCode(
+        429, N_("Too many requests. Try again in {retry_after} seconds."), RetryAfter
+    )
+    INTERNAL = ErrorCode(500, N_("Something went wrong. Try again later."))
+
+
+class Length(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    limit: int
+
+
+class Limit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    limit: float
+
+
+class FieldErrors(ErrorCatalog):
+    """Field-level codes, generated from pydantic error types (guide 30)."""
+
+    namespace = "core.field"
+    generic = N_("This value is not valid.")
+
+    REQUIRED = ErrorCode(422, N_("This field is required."))
+    TOO_LONG = ErrorCode(422, N_("Use at most {limit} characters."), Length)
+    TOO_SHORT = ErrorCode(422, N_("Use at least {limit} characters."), Length)
+    TOO_SMALL = ErrorCode(422, N_("Use a value of at least {limit}."), Limit)
+    TOO_LARGE = ErrorCode(422, N_("Use a value of at most {limit}."), Limit)
+    INVALID_CHOICE = ErrorCode(422, N_("Choose one of the options."))
+    INVALID_FORMAT = ErrorCode(422, N_("This value is not valid."))
+
+
+def _field_error(error: Any) -> FieldError:
+    kind: str = error["type"]
+    ctx: dict[str, Any] = error.get("ctx") or {}
+    name = ".".join(str(part) for part in error["loc"])
+    code: ErrorCode = FieldErrors.INVALID_FORMAT
+    params: dict[str, Any] = {}
+    if kind == "missing":
+        code = FieldErrors.REQUIRED
+    elif kind in ("string_too_long", "too_long"):
+        code, params = FieldErrors.TOO_LONG, {"limit": ctx.get("max_length", 0)}
+    elif kind in ("string_too_short", "too_short"):
+        code, params = FieldErrors.TOO_SHORT, {"limit": ctx.get("min_length", 0)}
+    elif kind in ("greater_than", "greater_than_equal"):
+        code, params = FieldErrors.TOO_SMALL, {"limit": ctx.get("gt", ctx.get("ge", 0))}
+    elif kind in ("less_than", "less_than_equal"):
+        code, params = FieldErrors.TOO_LARGE, {"limit": ctx.get("lt", ctx.get("le", 0))}
+    elif kind in ("literal_error", "enum"):
+        code = FieldErrors.INVALID_CHOICE
+    return FieldError(name, code.code, code.params(**params).model_dump(mode="json"))
+
+
+def validation_error(exc: pydantic.ValidationError) -> AppError:
+    """`core.validation_failed` with one field error per pydantic error (FE-CLI-003)."""
+    return CoreErrors.VALIDATION_FAILED(fields=[_field_error(e) for e in exc.errors()])
+
+
+def from_exception(exc: BaseException) -> AppError:
+    """Map any exception to a catalog error (CT-ERR-001). Unexpected ones become
+    `core.internal` and go to the Error Log with the trace id (SEC-OBS-004)."""
+    if isinstance(exc, AppError):
+        return exc
+    if isinstance(exc, pydantic.ValidationError):
+        return validation_error(exc)
+    if isinstance(exc, frappe.SessionExpired | frappe.CSRFTokenError | frappe.AuthenticationError):
+        return CoreErrors.SESSION_EXPIRED()
+    if isinstance(exc, frappe.PermissionError):
+        guest = frappe.session.user in (None, "Guest")
+        return CoreErrors.SESSION_EXPIRED() if guest else CoreErrors.FORBIDDEN()
+    if isinstance(exc, frappe.DoesNotExistError):
+        return CoreErrors.NOT_FOUND()
+    if isinstance(exc, frappe.DuplicateEntryError | frappe.TimestampMismatchError):
+        return CoreErrors.CONFLICT()
+    if isinstance(exc, frappe.TooManyRequestsError | frappe.RateLimitExceededError):
+        return CoreErrors.RATE_LIMITED(retry_after=60)
+    if isinstance(exc, frappe.ValidationError):
+        return CoreErrors.VALIDATION_FAILED()
+    frappe.log_error(title=f"core.internal trace_id={trace_id()}")
+    # The line the log store finds by trace id; the details stay in the Error Log.
+    _log.error("unexpected_error", code=CoreErrors.INTERNAL.code, exception=type(exc).__name__)
+    return CoreErrors.INTERNAL()

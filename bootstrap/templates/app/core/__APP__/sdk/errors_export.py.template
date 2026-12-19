@@ -1,0 +1,139 @@
+"""Catalog exporter (guide 31): the error catalog of one app, for the portal and CI.
+
+    python -m @@APP@@.sdk.errors_export <app> <output folder>
+
+imports every `errors.py` of the app (the core app also exports the core codes) and writes,
+deterministically (CT-GEN-004):
+
+- `errors.catalog.json`: every code with its HTTP status, params and English message, and the
+  namespaces' generic messages (the contract the API diff compares, BE-API-032);
+- `error-codes.ts`: the `ErrorCode` union and the params type of each code;
+- `error-messages.ts`: the portal's `errors.*` messages per language (FE-I18N-006,
+  CT-ERR-008): English from the catalog, other languages from the app's .po files.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from @@APP@@.sdk import errors as core_errors
+from @@APP@@.sdk.errors import ErrorCode, declared_codes, generic_messages
+
+GENERATOR = "@@APP@@.sdk.errors_export"
+_TS_TYPES = {"integer": "number", "number": "number", "string": "string", "boolean": "boolean"}
+
+
+def export(app: str, out: Path) -> None:
+    package = importlib.import_module(app)
+    root = Path(package.__file__ or "").parent
+    sources = sorted(p for p in root.rglob("errors.py") if "node_modules" not in p.parts)
+    for path in sources:
+        importlib.import_module(".".join(path.relative_to(root.parent).with_suffix("").parts))
+    modules = {core_errors.__name__} if app == "@@APP@@" else set()
+    modules |= {".".join(s.relative_to(root.parent).with_suffix("").parts) for s in sources}
+    codes = {name: code for name, code in declared_codes().items() if _module_of(name) in modules}
+    namespaces = {code.namespace for code in codes.values()}
+    generic = {ns: msg for ns, msg in generic_messages().items() if ns in namespaces}
+    source = ", ".join(sorted(str(s.relative_to(root.parent)) for s in sources))
+    header = f"GENERATED — do not edit; source: {source}; generator: {GENERATOR}"
+
+    out.mkdir(parents=True, exist_ok=True)
+    catalog = {
+        "//": header,
+        "codes": {name: _describe(code) for name, code in codes.items()},
+        "generic": generic,
+    }
+    (out / "errors.catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
+    (out / "error-codes.ts").write_text(_codes_ts(header, codes))
+    languages: dict[str, dict[str, str]] = {"en": {}} | _po_translations(root)
+    (out / "error-messages.ts").write_text(_messages_ts(header, codes, generic, languages))
+
+
+def _module_of(code_name: str) -> str:
+    entry = core_errors._CODES[code_name]
+    return entry[1].rsplit(".", 1)[0]
+
+
+def _describe(code: ErrorCode) -> dict[str, Any]:
+    params = code.params.model_json_schema().get("properties", {})
+    return {
+        "status": code.status,
+        "message": code.message,
+        "params": {name: spec.get("type", "string") for name, spec in sorted(params.items())},
+        "deprecated": code.deprecated,
+    }
+
+
+def _codes_ts(header: str, codes: dict[str, ErrorCode]) -> str:
+    lines = [f"// {header}", "", "/** Every error code of this app's catalog (guide 30). */"]
+    names = list(codes)
+    lines.append("export type ErrorCode =")
+    lines += [f'  | "{name}"' for name in names[:-1]]
+    lines.append(f'  | "{names[-1]}";')
+    lines += ["", "/** The params of each code. */", "export interface ErrorParams {"]
+    for name, code in codes.items():
+        props = _describe(code)["params"]
+        body = "; ".join(f"{k}: {_TS_TYPES.get(t, 'unknown')}" for k, t in props.items())
+        lines.append(
+            f'  "{name}": {{ {body} }};' if body else f'  "{name}": Record<string, never>;'
+        )
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _messages_ts(
+    header: str,
+    codes: dict[str, ErrorCode],
+    generic: dict[str, str],
+    languages: dict[str, dict[str, str]],
+) -> str:
+    result: dict[str, Any] = {}
+    for lang, translations in sorted(languages.items()):
+        tree: dict[str, Any] = {}
+        entries = [(name, code.message) for name, code in codes.items()]
+        # A namespace's generic message sits under `_generic`, which no code can be named.
+        entries += [(f"{ns}._generic", msg) for ns, msg in generic.items()]
+        for key, english in sorted(entries):
+            node = tree
+            *parents, leaf = key.split(".")
+            for part in parents:
+                node = node.setdefault(part, {})
+            node[leaf] = _portal_template(translations.get(english, english))
+        result[lang] = {"errors": tree}
+    body = json.dumps(result, indent=2, ensure_ascii=False)
+    return (
+        f"// {header}\n\n"
+        'import type { Messages } from "@shared/i18n";\n\n'
+        "/** The `errors.*` messages per language, keyed by error code (FE-I18N-006). */\n"
+        f"export const errorMessages: Record<string, Messages> = {body};\n"
+    )
+
+
+def _portal_template(message: str) -> str:
+    # vue-i18n reads "@" and "|" as syntax; the catalog's "{param}" is already its own.
+    return message.replace("@", "{'@'}").replace("|", "{'|'}")
+
+
+def _po_translations(root: Path) -> dict[str, dict[str, str]]:
+    from babel.messages.pofile import (  # type: ignore[import-not-found]  # comes with Frappe
+        read_po,
+    )
+
+    result: dict[str, dict[str, str]] = {}
+    for po in sorted((root / "locale").glob("*.po")):
+        with po.open("rb") as handle:
+            catalog = read_po(handle)
+        result[po.stem] = {
+            str(m.id): str(m.string)
+            for m in catalog
+            if m.id and isinstance(m.string, str) and m.string
+        }
+    return result
+
+
+if __name__ == "__main__":
+    export(sys.argv[1], Path(sys.argv[2]))

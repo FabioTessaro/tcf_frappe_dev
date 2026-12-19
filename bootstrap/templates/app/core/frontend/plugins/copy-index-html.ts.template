@@ -1,11 +1,16 @@
 // copy-index-html (FE-COMP-010): the built entry page becomes the portal page
-// of the core app, @@APP@@/www/portal.html, served by www/portal.py.
+// of the core app, @@APP@@/www/portal.html, served by www/portal.py. Before
+// that, the entry page preloads the critical body font of the default
+// language, and only that one (FE-FONT-003).
 /* eslint-disable security/detect-non-literal-fs-filename -- build tooling: paths come from the bench layout, never from user input */
 import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Plugin, ResolvedConfig } from "vite";
 
 import { coreApp, coreFrontend } from "./apps.ts";
+
+/** The critical body font: Noto Sans, Latin slice, upright (the default language is Latin). */
+export const criticalFont = "assets/fonts/noto-sans/latin/noto-sans-latin.woff2";
 
 export function copyIndexHtmlPlugin(): Plugin {
   let config: ResolvedConfig;
@@ -14,6 +19,30 @@ export function copyIndexHtmlPlugin(): Plugin {
     apply: "build",
     configResolved(resolved) {
       config = resolved;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const font = Object.values(ctx.bundle ?? {}).find(
+          (output) =>
+            output.type === "asset" &&
+            output.originalFileNames.some((name) => name.endsWith(criticalFont)),
+        );
+        if (!font) return [];
+        return [
+          {
+            tag: "link",
+            injectTo: "head",
+            attrs: {
+              rel: "preload",
+              href: `${config.base}${font.fileName}`,
+              as: "font",
+              type: "font/woff2",
+              crossorigin: "",
+            },
+          },
+        ];
+      },
     },
     closeBundle() {
       const target = path.join(coreFrontend, "..", coreApp, "www", "portal.html");

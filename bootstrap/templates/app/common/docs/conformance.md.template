@@ -11,19 +11,24 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 |---|---|---|
 | BE-API-032 | `just api-diff` is inactive (ADR 0001) | A release tag exists and the core sdk exports the contracts |
 @@IF IS_CORE@@
-| BE-SDK-002, BE-SDK-020, CT-ERR-001…008 | The sdk has only `boot` and `roles`: no API decorators, error catalog, pagination, capabilities, party, settings, realtime, jobs, files, audit, esign, classification, records, logging, testing modules (guide 202) | Each module exists as its first user needs it |
-| DEL-CD-003 | `@@APP@@.sdk.audit.record_deploy`, which every platform deploy calls (step 8), does not exist | The audit module exists |
+| CT-ERR-003 | `errors.catalog.json` exists; `just api-diff` (ADR 0001) does not compare it yet | A release tag exists |
+| BE-SDK-002, BE-SDK-020 | The sdk has `api` (portal and guest), `errors`, `settings`, `audit`, `logging`, `testing`, `boot`, `roles`, `preferences`, `apps`; not `integration_api`, pagination, capabilities, party, realtime, jobs, files, esign, classification, records (guide 202) | Each module exists as its first user needs it |
+| CT-ERR-004, guide 403 | Codes are checked unique on import, not in CI; the backend contract tests (`whitelist`, `error_catalog`, `hooks_schema`, `permissions`) do not exist | The backend contract tests exist |
 | SYS-DEP-002 | Core does not refuse to install an app outside its `core_sdk_version` range | The install check exists |
-| SYS-ACC-002, SYS-ACC-006 | The portal page does not redirect guests from protected paths; no request guard for Website Users | The page controller and the request guard exist |
-| CT-BOOT-001, 003, 004, FE-CACHE-004 | Boot data has only `csrf_token`, `lang` and `session`: no `available_languages`, `parties`, `capabilities`, `settings`, `portal_boot` hook, `build_id`, `X-Build-Id` header or reload prompt | The boot sdk module and the client exist |
-| CT-REG-001, 002 | No app-list method; the launcher view is blank | The launcher is built |
-| FE-SHELL-002, 003, 004 | The guard checks the session only (no roles or party types); the login view is blank, so no destination to validate; errors are not reported with `trace_id` | The auth views, the client and the app routes exist |
-| FE-CLI-001…005, FE-CACHE-005 | `shared/frappe` has only `session.ts`: no client, call, resource, realtime, errors, permissions; no `ConnectionBanner` | The first API call |
-| FE-TYP-001…003, FE-FONT-001…004 | No typography system and no self-hosted fonts | The design system is defined |
-| FE-ICON-001, 003, 004, 005, FE-ASSET-001 | No Material Symbols subset font, `Icon` or `Logo` primitive, favicons or brand files; `emit-shared-assets` writes only the icon union | The design system is defined |
-| FE-STY-006, guide 403 | Placeholder tokens; the `tokens`, `typography` and `icons` contract tests and the backend contract tests do not exist | The design system and the sdk exist |
-| CT-GEN-001, guide 31 | No API types, error catalog or role constants exporters | The sdk modules they read exist |
-| TST-STR-004, TST-E2E-001 | The mandatory core journeys (guide 404) have no specs | The views they exercise exist |
+| CT-BOOT-001 | Boot data has no `parties`, `capabilities` or portal-safe `settings` | The party model, capabilities and branding settings exist |
+| FE-SHELL-010, 011, BE-API-022 | No sign-in pages: `login` hands over to Frappe's `/login`; no forgot-password or set-password page (README, "Building this core") | The project's sign-in pages exist |
+| CT-REG-001, 002 | No app-list method; the home page is blank (`sdk/apps.py` reads the `portal_apps` hook) | The launcher is built |
+| FE-STY-001…006, FE-TYP-001…003, FE-FONT-001…004, FE-ICON-001…005, FE-ASSET-001, guide 403 | No style system: placeholder tokens, no typography, fonts, icon set, brand files or favicons; the `tokens`, `typography` and `icons` contract tests do not exist | The project's style system exists |
+| FE-CLI-005, FE-CACHE-005 | No read retries; no `resource.ts`, `realtime.ts`, `permissions.ts`; no `ConnectionBanner` (the client raises `NetworkError`) | Their first user |
+| SEC-AUD-001, 002 | Captured: login, failed login, logout, business actions (`sdk.audit`), Core Settings, deploys. Not yet: data changes on audited doctypes, other configuration changes, MFA, API key, session expiry and permission-denial events, reads of controlled data | The first business doctype; each event source as it is built |
+| SEC-AUD-005, 006, 011, 020 | No archive copy or signed checkpoints, no daily verification job (`audit.service.verify` exists), no Auditor reports, no anomaly alerts | The audit-archive storage class, the security incident doctype, the Auditor reports |
+| SEC-MOD-020 | Integration service accounts are guarded like other Website Users; the integration router does not exist | The integration router exists |
+| DOM-SET-002 | No lint rule forbids `get_single_value` outside `*/interface/settings.py` | The custom lint check exists |
+| CT-GEN-001, guide 31 | No role constants exporter; error messages of other apps are not exported yet | The first app role constant the portal needs; the second app with error codes |
+| FE-STR-002 | No check covers the slice layout | The structure contract test exists |
+| TST-STR-004, TST-E2E-001, TST-DATA-002, 004 | The core journeys (guide 404) have no spec besides the guest's way to sign in (`portal.spec.ts`); no seeds | The pages they exercise exist |
+| BE-API-034, 035 | No list endpoint yet, and no `sdk.pagination.ListQuery` | The first list endpoint, with `sdk.pagination` |
+| SEC-OBS-003, 006, 007 | No staging or production deployment yet: `frappe.monitor` is not switched on, logs are not shipped to a central store, and there are no health checks | The first deployment (reference deployment, guide 90) |
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@
 | CT-REG-* | The launcher entry has no roles: nobody sees the app | The first feature defines its roles (`interface/roles.py`) |
@@ -41,11 +46,24 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | SYS-DEP-004, BE-SDK-001 | import-linter contracts in `pyproject.toml` (`just lint`) |
 @@IF IS_CORE@@
 | FE-COMP-001…007, 010, 011 | `frontend/plugins/` (`discover-apps`, `emit-shared-assets`, `copy-index-html`), `vite.config.ts`, `src/app/router/register-apps.ts` |
-| FE-STR-001, 004 | `frontend/eslint.config.js` (eslint-plugin-boundaries) |
-| FE-CLI-001 | `frontend/eslint.config.js` (`fetch`, `XMLHttpRequest` and `axios` outside `shared/frappe/client.ts`) |
-| FE-SHELL-001, 005, FE-CACHE-002, 003 | Auth routes only are public; catch-all route; `www/portal.py` (`no_cache`); `src/app/providers/error-handler.ts` |
-| FE-I18N-002, 003, 004 | `src/shared/i18n/merge-locales.ts`, `tests/contract/locales-parity.test.ts` |
-| TST-FE-001, 002, TST-STR-003 | `vitest.config.ts` (every app's frontend, coverage thresholds), `tests/setup.ts` (MSW, unhandled requests fail) |
+| FE-STR-001, 003, 004, 005 | `frontend/eslint.config.js` (eslint-plugin-boundaries); `tests/contract/component-folders.test.ts` |
+| FE-CLI-001…004 | `frontend/eslint.config.js` (`fetch`, `XMLHttpRequest` and `axios` outside `shared/frappe/client.ts`); `src/shared/frappe/` (client, call, errors, types, generated catalog) |
+| FE-SHELL-001…006, FE-CACHE-002…004 | `src/app/router/guards.ts` (login wall, route roles, party types closed); auth routes only are public; catch-all route; `www/portal.py` (`no_cache`, guests to login with the destination); `src/app/providers/error-handler.ts`, `client.ts` (trace id, reload prompt) |
+| FE-I18N-001…006, 008…012, BE-I18N-002, 004 | `src/shared/i18n/` (registry, merging, plural rules, text overrides), `useTexts`, `src/shared/utils/datetime.ts` and `number.ts`, `src/app/providers/language.ts`; `account/constants.py` and `account/patches/enable_portal_languages.py`; `tests/contract/locales-parity.test.ts`, `texts.test.ts`, `account/tests/test_languages.py` |
+| FE-SDK-001…005, FE-STR-006 | `src/sdk/` (boundaries, version, preferences); `@@APP@@/sdk/preferences.py`, `@@APP@@.account.api.set_preferences`, `portal_boot` (`account/queries.py`) |
+| TST-FE-001, 002, TST-STR-001, 003, 005, TST-CT-001 | `vitest.config.ts` (every app's frontend, coverage thresholds), `tests/setup.ts` (MSW, unhandled requests fail), `tests/utils/` (`render`, `portal`, `texts`), `tests/integration/role-guard.test.ts`, `tests/contract/` |
+| BE-API-001, 020, 022 (endpoints), BE-LAY-005, SEC-RATE-001…004 | `@@APP@@/sdk/api.py`: `portal_api` and `guest_api` (session and role checks, pydantic input and output, rate tiers with limits from Core Settings, envelope on failure) |
+| SEC-BASE-002 | `@@APP@@/auth/patches/apply_security_settings.py`: Frappe's login lockout and password policy, with the guide's minimums in `auth/constants.py` |
+| CT-ERR-001, 002, 005…008, FE-I18N-006 | `@@APP@@/sdk/errors.py` (catalog, core codes, envelope, Frappe-exception mapping), `@@APP@@_shared/requests.py`, `@@APP@@/sdk/errors_export.py` (`just generate`) |
+| FE-STR-008, CT-GEN-001 (API types) | `@@APP@@/sdk/schemas_export.py`: each feature's `schemas.py` to `api/<feature>.api.types.ts` (`just generate`) |
+| SYS-ACC-002, 003, 006, SEC-MOD-020, 021, BE-STR-007 | `www/portal.py`; request guard in `@@APP@@_shared/requests.py`, wired in `hooks.py` (ADR 0003) |
+| SYS-LIFE-001, 004, CT-BOOT-003, 004, SEC-BASE-007 | `@@APP@@_shared/requests.py` (trace id, `X-Build-Id`, security headers); `build_id`, `available_languages`, `app_boot` in `sdk/boot.py` |
+| SEC-AUD-003, 004, 007, DEL-CD-003 | `@@APP@@/audit/` (Audit Event, Audit Stream, hash chain, immutable records, Auditor role); `@@APP@@/sdk/audit.py` (`audit`, `configuration_change`, `record_deploy`) |
+| DOM-SET-001, 002, 006 | Core Settings in `@@APP@@_shared/`; `@@APP@@/sdk/settings.py`, `@@APP@@/interface/settings.py`; changes audited |
+| SEC-OBS-001, 002, 004, 005, 012, TST-BE-004 | `@@APP@@/sdk/logging.py` (one JSON line per event, `platform_log_level`); `core.internal` to the Error Log with its trace id; `sdk.testing.captured_log` |
+| BE-DATA-005, TST-DATA-006 | `@@APP@@/sdk/testing.py` (`run_seeds`: every installed app's `<feature>/seed.py`, test sites only) |
+| BE-INT-001, BE-STR-008 | `@@APP@@/interface/`; `@@APP@@/public/` holds only build outputs (`@@APP@@_shared/tests/test_structure.py`) |
+| FE-STR-009, 010 | Non-visual shared behaviour in `src/shared/composables/`; `vue/no-mutating-props` (`eslint.shared.js`) |
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@
 | CT-REG-003, SYS-DEP-001, 002 | `hooks.py` (`portal_apps`, `required_apps`, `core_sdk_version`), `frontend/manifest.ts` |

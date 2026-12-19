@@ -46,11 +46,11 @@ export default {
     {
       files: ["**/src/styles/themes/_tokens.scss", "**/src/styles/typography/**/*.scss"],
       rules: {
+        "declaration-property-unit-allowed-list": null,
         "color-no-hex": null,
         "color-named": null,
         "function-disallowed-list": null,
         "declaration-property-value-disallowed-list": null,
-        "declaration-property-unit-allowed-list": null,
       },
     },
   ],

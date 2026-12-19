@@ -38,6 +38,9 @@ export default defineConfig({
   build: {
     outDir: path.join(coreFrontend, "..", coreApp, "public", "frontend"),
     emptyOutDir: true,
+    // Fonts are always files: the portal's CSP allows fonts from 'self' only
+    // (FE-COMP-012, @@APP@@_shared/requests.py), never data: URLs.
+    assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
   },
   server: {
     // Development (FE-COMP-011): hot reload here, everything else from the bench.
@@ -47,7 +50,7 @@ export default defineConfig({
     strictPort: true,
     // All interfaces: the development container publishes the port (docker-compose.yml).
     host: "0.0.0.0",
-    // Besides localhost, the bench's site names (the development site), as on port 8000.
+    // Besides localhost, the bench's site names (the main and test sites), as on port 8000.
     allowedHosts: benchSites(),
     fs: {
       allow: [

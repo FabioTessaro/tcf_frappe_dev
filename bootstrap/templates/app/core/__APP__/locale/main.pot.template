@@ -1,0 +1,368 @@
+# Translations template for @@APP_TITLE@@.
+# Copyright (C) @@YEAR@@ @@PUBLISHER@@
+# This file is distributed under the same license as the @@APP_TITLE@@ project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, @@YEAR@@.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: @@APP_TITLE@@ VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: @@POT_DATE@@\n"
+"PO-Revision-Date: @@POT_DATE@@\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel @@BABEL_VERSION@@\n"
+
+#. Name of a DocType
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:205
+msgid "Audit Event"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:42
+msgid "Audit Stream"
+msgstr ""
+
+#: @@APP@@/audit/errors.py:11
+msgid "Audit events cannot be changed or deleted."
+msgstr ""
+
+#. Name of a role
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:218
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:51
+msgid "Auditor"
+msgstr ""
+
+#. Label of the category (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:48
+msgid "Category"
+msgstr ""
+
+#. Label of the changes (JSON) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:130
+msgid "Changes"
+msgstr ""
+
+#. Label of the channel (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:94
+msgid "Channel"
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:222
+msgid "Choose one of the options."
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:68
+msgid "Core Settings"
+msgstr ""
+
+#. Label of the data (JSON) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:136
+msgid "Data"
+msgstr ""
+
+#. Label of the rate_limit_default (Int) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:27
+msgid "Default (per user)"
+msgstr ""
+
+#. Label of the ref_name (Dynamic Link) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:116
+msgid "Document"
+msgstr ""
+
+#. Label of the ref_doctype (Link) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:108
+msgid "Document type"
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:148
+msgid "Error"
+msgstr ""
+
+#. Label of the event (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:39
+msgid "Event"
+msgstr ""
+
+#. Label of the rate_limit_expensive (Int) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:49
+msgid "Expensive (per user)"
+msgstr ""
+
+#. Description of the 'Expensive (per user)' (Int) field in DocType 'Core
+#. Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:46
+msgid "Exports, reports, bulk actions."
+msgstr ""
+
+#. Label of the rate_limit_guest (Int) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:58
+msgid "Guest (per IP address)"
+msgstr ""
+
+#. Label of the hash (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:195
+msgid "Hash"
+msgstr ""
+
+#. Label of the chain_section (Section Break) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:167
+msgid "Hash chain"
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:5
+msgid "Head of one hash chain of Audit Events (SEC-AUD-004)."
+msgstr ""
+
+#. Label of the ip (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:148
+msgid "IP address"
+msgstr ""
+
+#. Label of the impersonated_by (Link) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:80
+msgid "Impersonated by"
+msgstr ""
+
+#. Label of the last_hash (Data) field in DocType 'Audit Stream'
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:33
+msgid "Last hash"
+msgstr ""
+
+#. Label of the last_seq (Int) field in DocType 'Audit Stream'
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:27
+msgid "Last sequence number"
+msgstr ""
+
+#. Description of the 'Rate limits (requests per minute)' (Section Break) field
+#. in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:17
+msgid "Limits of the API rate tiers (SEC-RATE-002, guide 307)."
+msgstr ""
+
+#. Description of the 'Guest (per IP address)' (Int) field in DocType 'Core
+#. Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:55
+msgid "Login and password reset."
+msgstr ""
+
+#. Label of the party (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:87
+msgid "Party"
+msgstr ""
+
+#. Label of the prev_hash (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:189
+msgid "Previous hash"
+msgstr ""
+
+#. Label of the rate_limits_section (Section Break) field in DocType 'Core
+#. Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:20
+msgid "Rate limits (requests per minute)"
+msgstr ""
+
+#. Description of the 'Default (per user)' (Int) field in DocType 'Core
+#. Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:24
+msgid "Reads."
+msgstr ""
+
+#. Label of the reason (Small Text) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:124
+msgid "Reason"
+msgstr ""
+
+#. Label of the record_section (Section Break) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:101
+msgid "Record"
+msgstr ""
+
+#. Label of the request_section (Section Break) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:142
+msgid "Request"
+msgstr ""
+
+#. Label of the seq (Int) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:181
+msgid "Sequence number"
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:4
+msgid "Settings of the core app, changed by administrators at runtime (DOM-SET-001)."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:194
+msgid "Some values are not valid."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:193
+msgid "Someone else changed this record. Reload it and try again."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:188 @@APP@@/sdk/errors.py:198
+msgid "Something went wrong. Try again later."
+msgstr ""
+
+#. Label of the stream (Link) field in DocType 'Audit Event'
+#. Label of the stream (Data) field in DocType 'Audit Stream'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:173
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:18
+msgid "Stream"
+msgstr ""
+
+#. Name of a role
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:212
+#: @@APP@@/audit/doctype/audit_stream/audit_stream.json:47
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:74
+msgid "System Manager"
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:5
+msgid "Tamper-evident record of what happened (guide 302). Never changed or deleted (SEC-AUD-007)."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:217
+msgid "This field is required."
+msgstr ""
+
+#: @@APP@@/account/errors.py:12
+msgid "This language is not available."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:190
+msgid "This record does not exist or you cannot see it."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:215 @@APP@@/sdk/errors.py:223
+msgid "This value is not valid."
+msgstr ""
+
+#. Label of the timestamp (Datetime) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:57
+msgid "Timestamp (UTC)"
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:196
+#, python-brace-format
+msgid "Too many requests. Try again in {retry_after} seconds."
+msgstr ""
+
+#. Label of the trace_id (Data) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:160
+msgid "Trace id"
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:220
+#, python-brace-format
+msgid "Use a value of at least {limit}."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:221
+#, python-brace-format
+msgid "Use a value of at most {limit}."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:219
+#, python-brace-format
+msgid "Use at least {limit} characters."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:218
+#, python-brace-format
+msgid "Use at most {limit} characters."
+msgstr ""
+
+#. Label of the user (Link) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:73
+msgid "User"
+msgstr ""
+
+#. Label of the user_agent (Small Text) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:154
+msgid "User agent"
+msgstr ""
+
+#. Label of the rate_limit_write (Int) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:36
+msgid "Write (per user)"
+msgstr ""
+
+#. Description of the 'Write (per user)' (Int) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:33
+msgid "Writes."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:191
+msgid "You are not allowed to do this."
+msgstr ""
+
+#: @@APP@@/account/errors.py:10
+msgid "Your account could not be updated. Try again."
+msgstr ""
+
+#: @@APP@@/sdk/errors.py:192
+msgid "Your session has expired. Sign in again."
+msgstr ""
+
+#: @@APP@@/account/errors.py:13
+msgid "Your settings could not be saved."
+msgstr ""
+
+#. Option for the 'Category' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:49
+msgid "action"
+msgstr ""
+
+#. Option for the 'Category' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:49
+msgid "configuration"
+msgstr ""
+
+#. Option for the 'Category' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:49
+msgid "data"
+msgstr ""
+
+#. Option for the 'Channel' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:95
+msgid "desk"
+msgstr ""
+
+#. Option for the 'Channel' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:95
+msgid "integration"
+msgstr ""
+
+#. Option for the 'Channel' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:95
+msgid "job"
+msgstr ""
+
+#. Option for the 'Channel' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:95
+msgid "portal"
+msgstr ""
+
+#. Option for the 'Category' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:49
+msgid "read"
+msgstr ""
+
+#. Option for the 'Category' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:49
+msgid "security"
+msgstr ""
+
+#. Option for the 'Channel' (Select) field in DocType 'Audit Event'
+#: @@APP@@/audit/doctype/audit_event/audit_event.json:95
+msgid "system"
+msgstr ""

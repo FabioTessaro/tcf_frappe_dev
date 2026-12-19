@@ -1,0 +1,33 @@
+"""Security events from Frappe's authentication log (guide 302, SEC-AUD-001).
+
+Frappe writes an Activity Log for every login, failed login and logout (expired sessions
+included), in the transaction of the request: recording from it captures all three in one
+place, including logins that do not go through the portal.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from frappe.model.document import Document
+
+from @@APP@@.audit import service
+
+
+def on_activity_log(doc: Document, method: str | None = None) -> None:
+    if doc.operation == "Login" and doc.status == "Failed":
+        # Who tried is not who acted: the actor is a guest, the name given is data.
+        service.record(
+            "login_failed", category="security", user="Guest", data={"username": doc.user}
+        )
+    elif doc.operation == "Login":
+        service.record("login", category="security", user=doc.user)
+    elif doc.operation == "Logout":
+        service.record("logout", category="security", user=doc.user, data=_reason(doc))
+
+
+def _reason(doc: Document) -> dict[str, Any]:
+    # Frappe's subject is "<name> logged out: <b>reason</b>" (User Logged Out, Session Expired).
+    subject = str(doc.subject or "")
+    reason = subject.rsplit(":", 1)[-1].replace("<b>", "").replace("</b>", "").strip()
+    return {"reason": reason} if ":" in subject and reason else {}

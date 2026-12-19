@@ -1,0 +1,16 @@
+// GENERATED — do not edit; source: @@APP@@/account/schemas.py; generator: @@APP@@.sdk.schemas_export
+
+/** Core's part of the boot data: the signed-in user's preferences (CT-BOOT-001). */
+export interface AccountBoot {
+  preferences: Record<string, unknown>;
+}
+
+/** Choose the language of your account. */
+export interface LanguageIn {
+  code: string;
+}
+
+/** Preferences to store on your account; a null value removes one (FE-SDK-004). */
+export interface PreferencesIn {
+  values: Record<string, unknown>;
+}

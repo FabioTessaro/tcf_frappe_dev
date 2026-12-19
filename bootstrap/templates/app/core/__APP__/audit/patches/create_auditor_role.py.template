@@ -1,0 +1,12 @@
+"""Create the Auditor role (SEC-AUD-011) before the audit doctypes grant it read access."""
+
+import frappe
+
+from @@APP@@.sdk.roles import AUDITOR
+
+
+def execute() -> None:
+    if not frappe.db.exists("Role", AUDITOR):
+        role = frappe.get_doc({"doctype": "Role", "role_name": AUDITOR, "desk_access": 1})
+        # perm-bypass: runs during install and migrate, as the system.
+        role.insert(ignore_permissions=True)

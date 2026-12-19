@@ -1,0 +1,17 @@
+"""Frappe's login lockout and password policy (SEC-BASE-002, SEC-RATE-004)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.auth.constants import LOCK_SECONDS, LOGIN_ATTEMPTS_BEFORE_LOCK
+from @@APP@@.auth.patches.apply_security_settings import execute
+
+
+class TestSecuritySettings(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_rate_004_login_lockout_and_password_policy_are_on(self) -> None:
+        execute()
+        values = frappe.db.get_singles_dict("System Settings")
+        self.assertEqual(int(values.allow_consecutive_login_attempts), LOGIN_ATTEMPTS_BEFORE_LOCK)
+        self.assertEqual(int(values.allow_login_after_fail), LOCK_SECONDS)
+        self.assertEqual(int(values.enable_password_policy), 1)
+        self.assertGreaterEqual(int(values.minimum_password_score), 3)

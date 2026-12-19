@@ -1,0 +1,32 @@
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { server } from "@tests/mocks/server";
+
+import { setLanguage, setPreferences } from "./account.api";
+
+describe("account api", () => {
+  it("posts the language to set_language", async () => {
+    let body: unknown;
+    server.use(
+      http.post("/api/method/@@APP@@.account.api.set_language", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ message: null });
+      }),
+    );
+    await setLanguage({ code: "it" });
+    expect(body).toEqual({ code: "it" });
+  });
+
+  it("posts preferences to set_preferences (FE-SDK-004)", async () => {
+    let body: unknown;
+    server.use(
+      http.post("/api/method/@@APP@@.account.api.set_preferences", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ message: null });
+      }),
+    );
+    await setPreferences({ "@@APP@@.a.b": 1, "@@APP@@.a.c": null });
+    expect(body).toEqual({ values: { "@@APP@@.a.b": 1, "@@APP@@.a.c": null } });
+  });
+});

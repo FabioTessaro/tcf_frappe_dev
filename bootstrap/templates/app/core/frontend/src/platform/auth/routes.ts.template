@@ -1,17 +1,14 @@
 import type { RouteRecordRaw } from "vue-router";
 
-// The only public routes of the portal (FE-SHELL-001, SYS-ACC-001).
+// The only public routes of the portal (FE-SHELL-001, SYS-ACC-001). Until the
+// project builds its sign-in pages (FE-SHELL-010, 011; README), "login" hands
+// over to Frappe's own sign-in page: the login wall and the page controller
+// already send guests here.
 export const authRoutes: RouteRecordRaw[] = [
   {
     path: "login",
     name: "login",
     component: () => import("./views/LoginView"),
     meta: { public: true, title: "@@APP@@.auth.login.title" },
-  },
-  {
-    path: "reset-password",
-    name: "reset-password",
-    component: () => import("./views/ResetPasswordView"),
-    meta: { public: true, title: "@@APP@@.auth.reset_password.title" },
   },
 ];

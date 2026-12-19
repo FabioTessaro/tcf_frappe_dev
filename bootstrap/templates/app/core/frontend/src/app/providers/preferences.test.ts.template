@@ -1,0 +1,27 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { readPreference, resetPreferences } from "@shared/composables";
+
+import { installPreferences } from "./preferences";
+
+const session = { user: "u@example.com", full_name: "U", roles: [], user_type: "System User" };
+
+afterEach(() => {
+  resetPreferences();
+  localStorage.clear();
+});
+
+describe("installPreferences (FE-SDK-004, CT-BOOT-001)", () => {
+  it("reads a signed-in user's preferences from core's boot data", () => {
+    installPreferences(
+      { session, app_boot: { @@APP@@: { preferences: { "@@APP@@.a.b": [1, 2] } } } },
+      vi.fn(),
+    );
+    expect(readPreference("@@APP@@.a.b")).toEqual([1, 2]);
+  });
+
+  it("guests have no account: preferences stay on the device", () => {
+    installPreferences({ app_boot: { @@APP@@: { preferences: { "@@APP@@.a.b": 1 } } } }, vi.fn());
+    expect(readPreference("@@APP@@.a.b")).toBeUndefined();
+  });
+});

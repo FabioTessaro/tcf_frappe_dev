@@ -253,7 +253,7 @@ token).
 
 | Kind | What it gets |
 |---|---|
-| `core` (first, exactly one) | the portal: shell, blank auth and launcher views, frontend and backend sdks, and the whole frontend toolchain (Vite, Vitest, Playwright, ESLint, Stylelint, Prettier, Tailwind, vue-tsc) that builds, lints and tests every app's frontend |
+| `core` (first, exactly one) | the platform's framework, working and tested, with nothing of a project in it: the backend and frontend sdks (endpoints, errors, logging, settings, preferences, audit trail, request hooks), the security baseline, the portal shell with its login wall and language machinery (English only), placeholder sign-in, home and not-found pages (sign-in hands over to Frappe's `/login`), an empty style skeleton, and the whole frontend toolchain (Vite, Vitest, Playwright, ESLint, Stylelint, Prettier, Tailwind, Storybook, vue-tsc) that builds, lints and tests every app's frontend. Its README lists what the project builds next |
 | `foundation` | backend only: `public/` surface, no frontend |
 | `feature` | backend plus `frontend/manifest.ts` (launcher entry with no roles yet), checked by the core app's toolchain |
 
@@ -275,8 +275,32 @@ repositories lack it and prints the steps.
 | Option | Meaning |
 |---|---|
 | `--answers FILE` | answers without prompting (`bootstrap/templates/new-app.answers.example.conf`) |
-| `--no-push` | scaffold and commit into `--dir` only (default `.state/new-app/<app>`): no GitHub, `.env` or bench changes |
+| `--no-push` | scaffold and commit into `--dir` only (default `.state/new-app/<app>`): no GitHub, `.env` or bench changes; also scaffolds a core app when there is one already, to check the template |
 | `-y, --yes` | no confirmation |
+
+#### Keeping the core template in step
+
+The core app's template is made from the core app itself: framework files are
+copied from it, the project's own stay out. `bootstrap/templates/app/core.manifest`
+sorts every file of the core app:
+
+| Kind | Meaning |
+|---|---|
+| `copy` | framework: `just sync-core-template` copies it with the app's names replaced by placeholders |
+| `adapt` | framework that touches project code: the template keeps its own version, with the fingerprint of the core file at the last review |
+| `skip` | the project's own (components, styles, pages, business features, its languages, seeds): not in the template |
+| `own` | template only: the blank places the project fills (placeholder pages, the style skeleton) |
+
+The test: a second project, with another business, brand and languages, keeps
+a framework file unchanged; anything the guide requires of every core app is
+framework too. `just check-core-template` (part of `just ci`, skipped without a
+core app checked out) fails when a copy differs, an adapted file changed in the
+core app since its review (compare, then `just review-core-template PATH`), a
+core file is in no group, or a copy keeps a name of the project. After a
+framework change in the core app: `just sync-core-template`, then
+`just check-core-template`. To try the template, `./new-app.sh --no-push`
+with a core app's answers scaffolds one into `.state/new-app/`. App names up to
+19 characters keep every copied line within Ruff's 100 columns.
 
 ### `teardown.sh` — stop and clean
 

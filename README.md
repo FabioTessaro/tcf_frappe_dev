@@ -413,6 +413,49 @@ contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - `frappe-bench/.frappe-dev/state` records which apps and sites the scripts
   manage. Reconcile only ever offers to remove those.
 
+### Frappe and app logs
+
+The scripts' logs above are separate from the bench's. Inside the container:
+
+| Where | What |
+|---|---|
+| `frappe-bench/logs/` | every site's lines together: Frappe's own files (`frappe.log`, `scheduler.log`, `worker.log`, …), the bench tool's `bench.log`, and the apps' JSON lines (`<app>.<feature>.log`) |
+| `frappe-bench/sites/<site>/logs/` | the same lines, for that site only |
+| Desk → Error Log | crashes, with the trace id shown to the user |
+| Desk → Audit Event | the audit trail (Auditor role, or Administrator) |
+
+How they work, who writes them and how production differs:
+[architecture/90-appendices/logging-explained.md](architecture/90-appendices/logging-explained.md).
+
+- **Reset links without a mail server.** On a site in developer mode with no
+  outgoing Email Account, password-reset links go to
+  `frappe-bench/logs/<core-app>.auth.dev_links.log` instead of an email
+  (SEC-OBS-005). The latest one:
+
+  ```bash
+  grep -o 'http[^ ]*set-password[^ ]*' frappe-bench/logs/*.auth.dev_links.log | tail -1
+  ```
+
+  The link carries the site's address without a port: add `:5173` (Vite) or
+  `:8000` (bench). It expires 20 minutes after the request and works once.
+- **Log level.** The apps keep INFO and above. For more detail while chasing a
+  problem, set `"platform_log_level": "DEBUG"` in
+  `frappe-bench/sites/common_site_config.json` (or one site's
+  `site_config.json`). Remove it when done. Frappe's own files keep WARNING
+  and above under `bench start`.
+- **Emptying the logs.** Stop the services first. Then:
+
+  ```bash
+  cd frappe-bench
+  find logs sites/*/logs -name '*.log.[0-9]*' -delete
+  find logs sites/*/logs -name '*.log' -exec truncate -s 0 {} +
+  ```
+
+  Truncate rather than delete, so a running process keeps writing to the same
+  file. The audit trail is never emptied: to reset a development site's
+  trail, rebuild the site (`bench --site <site> reinstall`, which deletes all
+  its data).
+
 ## Local access and ports
 
 | Port | Service |

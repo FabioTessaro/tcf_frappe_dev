@@ -30,3 +30,6 @@ cached data correctly.
   fake provider (`sdk.testing`).
 - `TST-BE-003` Tests MUST create their data through factories in `sdk.testing` and seeds; they MUST
   NOT depend on data left by other tests.
+- `TST-BE-004` Every log line an app relies on (SEC-OBS-002) MUST have a test that captures it
+  with `sdk.testing.captured_log`, which listens on the real logger at its real level: a line
+  the level drops fails the test. A test MUST NOT replace the logger with a mock.

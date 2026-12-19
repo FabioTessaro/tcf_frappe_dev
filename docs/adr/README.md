@@ -24,3 +24,4 @@ deviation from a SHOULD rule of the
 | [0007](0007-search-options-and-restricted-collections.md) | Search options, bounded results and restricted collections | accepted |
 | [0008](0008-release-promotion-and-rollback.md) | Releases promote the tested image; deploys can be rolled back | accepted |
 | [0009](0009-core-auth-endpoints.md) | Core's auth endpoints are guest-reachable | accepted |
+| [0010](0010-logging-and-guide-candidates.md) | Logging levels and format, the development reset-link log, and the last guide candidates | accepted |

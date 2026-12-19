@@ -1,6 +1,6 @@
 # Platform Architecture Guide
 
-**Status:** authoritative · **Guide version:** 2.1.0 · **Applies to:** Frappe 16, Python 3.14, Node ≥ 24
+**Status:** authoritative · **Guide version:** 2.2.0 · **Applies to:** Frappe 16, Python 3.14, Node ≥ 24
 
 This guide is the **single source of truth** for the architecture of the multi-app
 Frappe platform: the core app, every feature app, the public website app, the
@@ -59,7 +59,7 @@ includes (removed from the repository; available in git history).
 | 60 | [60-operations](60-operations/) | Environments, backup and restore, runbooks |
 | 70 | [70-compliance-framework](70-compliance-framework/) | Norms register, management-system model, traceability matrix, coverage roadmap |
 | 80 | [80-playbooks](80-playbooks/) | Step-by-step procedures for common changes |
-| 90 | [90-appendices](90-appendices/) | ADR template, reference deployment, open decisions |
+| 90 | [90-appendices](90-appendices/) | ADR template, reference deployment, open decisions, logging explained |
 
 ## Recommended reading order
 

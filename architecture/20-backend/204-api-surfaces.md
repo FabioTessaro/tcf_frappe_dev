@@ -68,6 +68,9 @@ The three API surfaces, their authentication and their stability promises.
   unflagged breaking portal changes and any breaking integration change fail CI.
 - `BE-API-033` External (Website) users MUST NOT reach Frappe's generic `/api/resource` or
   `/api/method` outside allowlisted namespaces ([SEC-MOD-020](../30-security-and-compliance/300-security-model.md)).
+- `BE-API-036` Passwords, reset keys, tokens and other secrets MUST travel in the body of a
+  POST request, never in the query string of an API call, which servers and proxies log. A
+  link in an email may carry a single-use key; the page it opens sends that key by POST.
 - `BE-API-034` **List query.** An endpoint that returns a list a person pages, sorts or filters
   MUST accept the sdk list query (below) and parse it with `sdk.pagination.ListQuery`; it MUST
   NOT invent its own paging, sort or filter parameters. The same shape is what the portal's lazy

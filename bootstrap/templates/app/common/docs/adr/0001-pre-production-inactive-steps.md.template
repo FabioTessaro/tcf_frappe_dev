@@ -16,7 +16,7 @@ A step that has nothing to act on prints `inactive: <reason>` and passes:
 
 | Step | Inactive while |
 |---|---|
-| `api-diff` | there is no release tag yet, or the core sdk has no contract exporter yet |
+| `api-diff` | there is no release tag yet, the core sdk has no contract exporter yet, or the last release tag has no `contracts.json` (it was made before the exporter) |
 | `test-e2e` | the app has no end-to-end spec yet |
 
 Every other step always runs. A step that does not apply to the repository at
@@ -27,8 +27,8 @@ all (the frontend steps of an app without a frontend) prints
 
 - CI is green from the first commit while still running everything that can run.
 - Each inactive step activates by itself when its precondition appears.
-- `api-diff` fails once the exporter exists, until the recipe uses it: the gap
-  cannot stay unnoticed.
+- `api-diff` uses the core sdk's exporter (`<core-app>.sdk.contracts`) and
+  activates with the first release tag that holds `contracts.json`.
 
 ## Review
 

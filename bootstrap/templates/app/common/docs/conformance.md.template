@@ -9,9 +9,9 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 
 | Rule | What is missing | Closes when |
 |---|---|---|
-| BE-API-032 | `just api-diff` is inactive (ADR 0001) | A release tag exists and the core sdk exports the contracts |
+| BE-API-032 | `just api-diff` compares `contracts.json` with the last release tag, but stays inactive until a release tag holds it (ADR 0001) | The first release tag |
 @@IF IS_CORE@@
-| CT-ERR-003 | `errors.catalog.json` exists; `just api-diff` (ADR 0001) does not compare it yet | A release tag exists |
+| CT-ERR-003 | The error catalog is part of `contracts.json`; `just api-diff` is inactive until a release tag holds it (ADR 0001) | The first release tag |
 | BE-SDK-002, BE-SDK-020 | The sdk has `api` (portal and guest), `errors`, `settings`, `audit`, `logging`, `testing`, `boot`, `roles`, `preferences`, `apps`; not `integration_api`, pagination, capabilities, party, realtime, jobs, files, esign, classification, records (guide 202) | Each module exists as its first user needs it |
 | CT-ERR-004, guide 403 | Codes are checked unique on import, not in CI; the backend contract tests (`whitelist`, `error_catalog`, `hooks_schema`, `permissions`) do not exist | The backend contract tests exist |
 | SYS-DEP-002 | Core does not refuse to install an app outside its `core_sdk_version` range | The install check exists |

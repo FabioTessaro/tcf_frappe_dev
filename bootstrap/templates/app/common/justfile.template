@@ -98,9 +98,17 @@ generate: (_fe "generate")
     PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.errors_export {{ app }} "$out"
     # API types of each feature's schemas.py (guide 31, FE-STR-008).
     types=$(PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.schemas_export {{ app }} "{{ root }}/frontend")
+    # The app's API contract, compared with the last release by api-diff (BE-API-032).
+    PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.contracts export {{ app }} "{{ root }}/contracts.json"
     # The checkout's own Prettier: outside a development bench apps/{{ app }} is, until
     # the end of this recipe, the copy above, made without node_modules.
-    "{{ root }}/frontend/node_modules/.bin/prettier" --log-level warn --write "$out" $types
+    "{{ root }}/frontend/node_modules/.bin/prettier" --log-level warn --write "$out" $types "{{ root }}/contracts.json"
+@@ENDIF IS_CORE@@
+@@IFNOT IS_CORE@@
+    # The app's API contract, by the core sdk's exporter, compared with the last release by
+    # api-diff (BE-API-032); formatted by the core app's Prettier.
+    PYTHONPATH="{{ root }}:{{ apps }}/{{ core }}" "{{ bench }}/env/bin/python" -m {{ core }}.sdk.contracts export {{ app }} "{{ root }}/contracts.json"
+    "{{ core_frontend }}/node_modules/.bin/prettier" --log-level warn --write "{{ root }}/contracts.json"
 @@ENDIF IS_CORE@@
 
 # `just generate`, then fail if a committed file changed or a new one appeared (CT-GEN-002)
@@ -193,17 +201,24 @@ test-e2e:
     cd "{{ core_frontend }}"
     E2E_BASE_URL="$url" PORTAL_APPS_DIR="{{ apps }}" yarn e2e --project "{{ app }}-*"
 
-# Schema and error-catalog diff against the last release tag (BE-API-032)
+# Schema and error-catalog diff against the last release tag (BE-API-032, CT-ERR-003)
 api-diff:
     #!/usr/bin/env bash
     set -euo pipefail
-    if ! git describe --tags --abbrev=0 --match 'v[0-9]*' >/dev/null 2>&1; then
+    if ! tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null); then
       echo "inactive: api-diff — no release tag yet"; exit 0
     fi
     if [[ ! -f "{{ apps }}/{{ core }}/{{ core }}/sdk/contracts.py" ]]; then
       echo "inactive: api-diff — the core sdk has no contract exporter yet ({{ core }}.sdk.contracts)"; exit 0
     fi
-    echo "api-diff: the core sdk has a contract exporter: implement this recipe with it" >&2; exit 1
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    if ! git show "$tag:contracts.json" >"$tmp/released.json" 2>/dev/null; then
+      echo "inactive: api-diff — $tag has no contracts.json (released before the exporter)"; exit 0
+    fi
+    # The contract of the checkout as it is, not the committed copy (check-generated covers that).
+    PYTHONPATH="{{ root }}:{{ apps }}/{{ core }}" "{{ bench }}/env/bin/python" -m {{ core }}.sdk.contracts export {{ app }} "$tmp/current.json"
+    echo "api-diff: against $tag"
+    PYTHONPATH="{{ root }}:{{ apps }}/{{ core }}" "{{ bench }}/env/bin/python" -m {{ core }}.sdk.contracts diff "$tmp/released.json" "$tmp/current.json"
 
 # gitleaks over the history, Trivy over the files (vulnerabilities, licences)
 scan:

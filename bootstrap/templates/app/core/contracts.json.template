@@ -20,6 +20,29 @@
         "params": {},
         "status": 403
       },
+      "core.classification.authorisation_duplicate": {
+        "deprecated": false,
+        "message": "This user already holds an authorisation for this level in that period.",
+        "params": {},
+        "status": 409
+      },
+      "core.classification.authorisation_not_needed": {
+        "deprecated": false,
+        "message": "The classification level {level} does not require an authorisation.",
+        "params": {
+          "level": "string"
+        },
+        "status": 422
+      },
+      "core.classification.below_default": {
+        "deprecated": false,
+        "message": "{level} is below this record's minimum classification, {minimum}.",
+        "params": {
+          "level": "string",
+          "minimum": "string"
+        },
+        "status": 422
+      },
       "core.classification.code_immutable": {
         "deprecated": false,
         "message": "A code cannot be changed once it is created.",
@@ -29,6 +52,20 @@
       "core.classification.code_invalid": {
         "deprecated": false,
         "message": "Use lowercase letters, digits and underscores, starting with a letter.",
+        "params": {},
+        "status": 422
+      },
+      "core.classification.not_authorised": {
+        "deprecated": false,
+        "message": "You are not authorised for the classification level {level}.",
+        "params": {
+          "level": "string"
+        },
+        "status": 403
+      },
+      "core.classification.validity_invalid": {
+        "deprecated": false,
+        "message": "The end date cannot be before the start date.",
         "params": {},
         "status": 422
       },

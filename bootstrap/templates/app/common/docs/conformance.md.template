@@ -12,19 +12,19 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | BE-API-032 | `just api-diff` compares `contracts.json` with the last release tag, but stays inactive until a release tag holds it (ADR 0001) | The first release tag |
 @@IF IS_CORE@@
 | CT-ERR-003 | The error catalog is part of `contracts.json`; `just api-diff` is inactive until a release tag holds it (ADR 0001) | The first release tag |
-| BE-SDK-002, BE-SDK-020 | The sdk has `api` (portal and guest), `errors`, `settings`, `audit`, `logging`, `testing`, `boot`, `roles`, `preferences`, `apps`, `party`, `capabilities`; not `integration_api`, pagination, realtime, jobs, files, esign, classification, records (guide 202) | Each module exists as its first user needs it |
+| BE-SDK-002, BE-SDK-020 | The sdk has `api` (portal and guest), `errors`, `settings`, `audit`, `logging`, `testing`, `boot`, `roles`, `preferences`, `apps`, `party`, `capabilities`, `classification`; not `integration_api`, pagination, realtime, jobs, files, esign, records (guide 202) | Each module exists as its first user needs it |
 | FE-SHELL-010, 011, BE-API-022 | No sign-in pages: `login` hands over to Frappe's `/login`; no forgot-password or set-password page (README, "Building this core") | The project's sign-in pages exist |
 | CT-REG-001, 002 | No app-list method; the home page is blank (`sdk/apps.py` reads the `portal_apps` hook) | The launcher is built |
 | FE-STY-001…006, FE-TYP-001…003, FE-FONT-001…004, FE-ICON-001…005, FE-ASSET-001, guide 403 | No style system: placeholder tokens, no typography, fonts, icon set, brand files or favicons; the `tokens`, `typography` and `icons` contract tests do not exist | The project's style system exists |
 | Guide 104 (client files), guide 101 | No `resource.ts`, `realtime.ts`, `permissions.ts`; the connection banner is a plain placeholder in `App.vue`, not the `ConnectionBanner` component | Their first user; the project's feedback components |
-| SEC-AUD-001, 002 | Captured: login, failed login, logout, business actions (`sdk.audit`), Core Settings, deploys. Not yet: data changes on audited doctypes, other configuration changes (Party, Party Member, Party Type, Identifier Type and Classification Level are captured), MFA, API key, session expiry and permission-denial events, reads of controlled data | The first business doctype; each event source as it is built |
-| SEC-AUD-005, 006, 011, 020 | No archive copy or signed checkpoints, no daily verification job (`audit.service.verify` exists), no Auditor reports, no anomaly alerts | The audit-archive storage class, the security incident doctype, the Auditor reports |
+| SEC-AUD-001, 002 | Captured: login, failed login, logout, session expiry, business actions (`sdk.audit`), Core Settings, deploys, access changes and permission denials. Not yet: data changes on audited doctypes (`doc_events["*"]`), MFA events (open decision 4), API key *use* (with the integration router), reads through file downloads (with files), workflow, file-policy and integration-client changes | The first business doctype; each event source as it is built |
+| SEC-AUD-005, 006, 020 | No archive copy or signed checkpoints (key management: open decision 4); the daily check only logs; no anomaly alerts | The audit-archive storage class, key management, the security incident doctype |
 | SEC-MOD-020 | Integration service accounts are guarded like other Website Users; the integration router does not exist | The integration router exists |
 | CT-GEN-001, guide 31 | No role constants exporter; error messages of other apps are not exported yet | The first app role constant the portal needs; the second app with error codes |
 | TST-STR-004, TST-E2E-001, TST-DATA-002, 004 | The core journeys (guide 404) have no spec besides the guest's way to sign in (`portal.spec.ts`); no seeds | The pages they exercise exist |
-| DOM-CLS-001…005 | Classification Level exists with the recommended levels; nothing enforces it yet: no default classification per doctype, no `requires_authorisation` check (SEC-MOD-004), no audited reads, no storage classes | The first business doctype, the file storage classes |
+| DOM-CLS-001, 004, 005 | Files carry no classification, are not read through an audited download route and have no storage classes; Classification Level has no `allowed_storage_classes` or `default_retention_class`; nothing checks that every business doctype has a `classification` field | File storage classes and retention classes; the first business doctype |
 | Guide 22 (catalogue) | Only `party_screening` is defined (fallback: not screened) | Each other capability with its first consumer (DOM-CAP-001) |
-| DOM-PTY-010, 011 | No app provides `party_screening`; Party Type and Identifier Type are edited in Desk, without a portal admin view | The first screening provider; the portal admin views |
+| DOM-PTY-010 | No app provides `party_screening` and nothing calls it yet | The first screening provider |
 | BE-API-034, 035 | No list endpoint yet, and no `sdk.pagination.ListQuery` | The first list endpoint, with `sdk.pagination` |
 | SEC-OBS-003, 006, 007 | No staging or production deployment yet: `frappe.monitor` is not switched on, logs are not shipped to a central store, and there are no health checks | The first deployment (reference deployment, guide 90) |
 @@ENDIF IS_CORE@@
@@ -34,6 +34,18 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 @@ENDIF IS_FEATURE@@
 | CMP-REG-003, CMP-TRC-003 | No traceability rows for the norms the app covers | The first feature covering a norm |
 
+@@IF IS_CORE@@
+## Delegated
+
+Rules whose user-facing part a feature app provides (FND-CONF-007, SYS-APP-003). Core provides
+the rest.
+
+| Rule | Core provides | Provided by |
+|---|---|---|
+| SEC-AUD-011 | The audit trail, the `Auditor` role, read-only access for it | `<governance-app>`: the auditors' reports and exports |
+| DOM-PTY-011 | Party Type and Identifier Type as data, editable without a release | `<governance-app>`: their admin screens |
+
+@@ENDIF IS_CORE@@
 ## Implemented
 
 | Rule | Where |
@@ -66,6 +78,11 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | DOM-PTY-001…008, SEC-MOD-002, 003 | `@@APP@@/party/` (Party, Party Type, Identifier Type, Party Member, Party Manager role; members are Website Users without Desk access); `@@APP@@/sdk/party.py` (`has_party_role`, `parties_with_role`, `user_parties`, `scope_conditions`, `has_party_access`, the `party_scoped_doctypes` hook) |
 | DOM-CAP-001…006 | `@@APP@@/sdk/capabilities.py` (`party_screening` and its fallback, providers from `provides_capabilities`, the choice in Core Settings, checked after migrate); `sdk.testing.fake_provider` |
 | DOM-CLS-006, 020 | `@@APP@@/classification/` (Classification Level, the recommended levels installed once) |
+| SYS-ACC-008, SEC-MOD-007, SYS-APP-003, 004 | Desk gate in `@@APP@@_shared/requests.py` (`desk_roles` hook; System Manager and Administrator always enter); `hooks_schema` checks every Desk role has Desk access; core ships no Desk workspace, report or apps-screen entry |
+| SEC-AUD-001 (access and denials) | `audit/events.py`: roles granted or revoked, accounts enabled or disabled, API keys created, renewed or revoked; configuration audit of Role, Custom DocPerm, User Permission, Role Profile, Module Profile and Classification Authorisation; `audit/denials.py`: every 403 and Desk-gate refusal of a signed-in user, one event per repeat window (SEC-AUD-020) |
+| SEC-AUD-006 (verification) | `audit/jobs.py`: `verify_chains` daily, `audit_chain_verified` / `audit_chain_broken` log lines |
+| DOM-CLS-002, 003, 006, SEC-MOD-004 | `@@APP@@/sdk/classification.py`: the `classification` field and its JSON default, never lowered below it; Classification Authorisation (named, dated, audited); `has_permission` and `permission_query_conditions` on every doctype, so lists, links, reports and search leave out what a user is not authorised for; `export_controlled` requires authorisation; contract test `permissions` checks every `classification` field |
+| DOM-CLS-004 (records) | Desk form and print, and `sdk.classification.read` for portal read endpoints, record reads of `audit_reads` levels |
 | CT-BOOT-001, CT-REG-002 (server) | `sdk/boot.py` (portal-safe `settings`, `capabilities`, an external user's `parties`); `sdk/apps.py` (`apps_for_user`: roles, party types, required capabilities) |
 | FE-CLI-005, FE-CACHE-005 | `src/shared/frappe/client.ts` (reads retried with backoff, writes never; connection state, reconnect ping, `checkConnection`); the banner placeholder in `src/app/App.vue` |
 | FE-STR-002 | `frontend/tests/contract/slices.test.ts`: every feature of `src/platform/` and of each feature app's `features/` holds only the slice's folders and files, has its `index.ts`, and has `routes.ts` when it has views |

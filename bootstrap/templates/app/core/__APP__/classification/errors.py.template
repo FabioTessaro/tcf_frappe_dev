@@ -1,8 +1,20 @@
 """Error codes of the classification scheme (guide 30)."""
 
 from frappe.utils.translations import N_
+from pydantic import BaseModel, ConfigDict
 
 from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class LevelRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: str
+
+
+class BelowDefault(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: str
+    minimum: str
 
 
 class ClassificationErrors(ErrorCatalog):
@@ -12,3 +24,18 @@ class ClassificationErrors(ErrorCatalog):
         422, N_("Use lowercase letters, digits and underscores, starting with a letter.")
     )
     CODE_IMMUTABLE = ErrorCode(422, N_("A code cannot be changed once it is created."))
+    VALIDITY_INVALID = ErrorCode(422, N_("The end date cannot be before the start date."))
+    # DOM-CLS-002: raised, never lowered below the doctype's default.
+    BELOW_DEFAULT = ErrorCode(
+        422, N_("{level} is below this record's minimum classification, {minimum}."), BelowDefault
+    )
+    # DOM-CLS-003: only an authorised user may give a record such a level.
+    NOT_AUTHORISED = ErrorCode(
+        403, N_("You are not authorised for the classification level {level}."), LevelRef
+    )
+    AUTHORISATION_NOT_NEEDED = ErrorCode(
+        422, N_("The classification level {level} does not require an authorisation."), LevelRef
+    )
+    AUTHORISATION_DUPLICATE = ErrorCode(
+        409, N_("This user already holds an authorisation for this level in that period.")
+    )

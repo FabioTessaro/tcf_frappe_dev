@@ -1,0 +1,26 @@
+"""Scheduled jobs of the audit trail (guide 302)."""
+
+from __future__ import annotations
+
+import frappe
+
+from @@APP@@.audit import service
+from @@APP@@.sdk.logging import get_logger
+
+_log = get_logger("@@APP@@.audit")
+
+
+def verify_chains() -> dict[str, int | None]:
+    """Daily: recompute every audit stream's hash chain (SEC-AUD-006) and log the outcome,
+    `audit_chain_verified` or, at ERROR, `audit_chain_broken` with the first bad sequence
+    number. Showing it to people is the governance app's job (SYS-APP-003)."""
+    results: dict[str, int | None] = {}
+    # perm-bypass: the job checks every stream, whoever runs it.
+    for stream in frappe.get_all("Audit Stream", pluck="name"):
+        broken = service.verify(stream)
+        results[stream] = broken
+        if broken is None:
+            _log.info("audit_chain_verified", stream=stream)
+        else:
+            _log.error("audit_chain_broken", stream=stream, seq=broken)
+    return results

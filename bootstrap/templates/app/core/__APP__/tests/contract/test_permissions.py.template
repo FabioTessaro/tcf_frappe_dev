@@ -4,6 +4,7 @@ defines its role permissions, and none is open to everyone."""
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from @@APP@@.sdk import classification
 from @@APP@@.sdk.party import PARTY
 from @@APP@@.tests.contract.apps import platform_apps
 
@@ -50,3 +51,20 @@ class TestPermissions(IntegrationTestCase):  # type: ignore[misc]  # Frappe is u
                         frappe.get_hooks("permission_query_conditions").get(doctype),
                         f"{doctype} has no permission_query_conditions applying the scope",
                     )
+
+    def test_dom_cls_001_classified_doctypes_default_to_an_existing_level(self) -> None:
+        # A field named `classification` is the classification of its doctype: a Link to
+        # Classification Level whose default is an existing level (DOM-CLS-001, 006).
+        fields = frappe.get_all(
+            "DocField",
+            filters={"fieldname": classification.FIELD, "parenttype": "DocType"},
+            fields=["parent", "fieldtype", "options", "default"],
+        )
+        for field in fields:
+            with self.subTest(doctype=field.parent):
+                self.assertEqual((field.fieldtype, field.options), ("Link", classification.LEVEL))
+                self.assertTrue(field.default, f"{field.parent} has no default level")
+                self.assertTrue(
+                    frappe.db.exists(classification.LEVEL, field.default),
+                    f"{field.parent}: no level {field.default}",
+                )

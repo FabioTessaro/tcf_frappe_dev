@@ -1,0 +1,113 @@
+"""Access changes, permission denials and the nightly chain check (guide 302)."""
+
+import json
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.audit import denials, jobs, service
+from @@APP@@.sdk.roles import AUDITOR
+from @@APP@@.sdk.testing import captured_log, make_user
+
+
+def events_of(doctype: str, name: str) -> list[frappe._dict]:
+    # perm-bypass: the tests read what the service wrote.
+    found: list[frappe._dict] = frappe.get_all(
+        "Audit Event",
+        filters={"ref_doctype": doctype, "ref_name": name},
+        fields=["event", "category", "data"],
+        order_by="seq asc",
+    )
+    return found
+
+
+class TestAccessEvents(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_aud_001_role_grants_and_revocations_are_recorded(self) -> None:
+        user = make_user("access-roles@example.com")
+        doc = frappe.get_doc("User", user)
+        doc.add_roles(AUDITOR)
+        doc.remove_roles(AUDITOR)
+        changes = [
+            json.loads(e.data) for e in events_of("User", user) if e.event == "roles_changed"
+        ]
+        self.assertIn({"granted": [AUDITOR], "revoked": []}, changes)
+        self.assertEqual(changes[-1], {"granted": [], "revoked": [AUDITOR]})
+
+    def test_sec_aud_001_disabling_an_account_is_recorded(self) -> None:
+        user = make_user("access-disabled@example.com")
+        doc = frappe.get_doc("User", user)
+        doc.enabled = 0
+        doc.save(ignore_permissions=True)
+        self.assertIn("disabled", [e.event for e in events_of("User", user)])
+
+    def test_sec_aud_001_api_keys_are_security_events(self) -> None:
+        user = make_user("access-keys@example.com")
+        doc = frappe.get_doc("User", user)
+        doc.api_key = "k-123"
+        doc.api_secret = frappe.generate_hash(length=15)
+        doc.save(ignore_permissions=True)
+        doc = frappe.get_doc("User", user)
+        doc.api_secret = frappe.generate_hash(length=15)
+        doc.save(ignore_permissions=True)
+        doc = frappe.get_doc("User", user)
+        doc.api_key = None
+        doc.save(ignore_permissions=True)
+        found = [(e.event, e.category) for e in events_of("User", user) if "api" in e.event]
+        self.assertEqual(
+            found,
+            [
+                ("api_key_created", "security"),
+                ("api_secret_renewed", "security"),
+                ("api_key_revoked", "security"),
+            ],
+        )
+
+    def test_sec_aud_001_user_permissions_are_configuration(self) -> None:
+        user = make_user("access-userperm@example.com")
+        doc = frappe.get_doc(
+            {"doctype": "User Permission", "user": user, "allow": "User", "for_value": user}
+        ).insert(ignore_permissions=True)
+        self.assertEqual(
+            [(e.event, e.category) for e in events_of("User Permission", doc.name)],
+            [("changed", "configuration")],
+        )
+
+
+class TestDenials(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        # A denial commits on its own; inside a test that would keep the test's data.
+        patcher = patch.object(frappe.db, "commit")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        frappe.cache.delete_keys("@@APP@@:denied:")
+
+    def test_sec_aud_001_a_denial_is_a_security_event_once_per_window(self) -> None:
+        user = make_user("access-denied@example.com")
+        with self.set_user(user):
+            self.assertTrue(denials.record_denial("/api/resource/Party/X", "GET"))
+            self.assertFalse(denials.record_denial("/api/resource/Party/X", "GET"))
+            self.assertTrue(denials.record_denial("/api/resource/Party/Y", "GET"))
+        # perm-bypass: the test reads what the service wrote.
+        last = frappe.get_all("Audit Event", fields=["*"], order_by="seq desc", limit=1)[0]
+        self.assertEqual(
+            (last.event, last.category, last.user), ("permission_denied", "security", user)
+        )
+        self.assertEqual(json.loads(last.data)["path"], "/api/resource/Party/Y")
+
+    def test_guests_are_not_recorded(self) -> None:
+        with self.set_user("Guest"):
+            self.assertFalse(denials.record_denial("/api/resource/Party", "GET"))
+
+
+class TestChainJob(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_aud_006_the_nightly_check_logs_the_outcome(self) -> None:
+        with captured_log("@@APP@@.audit") as lines:
+            with patch.object(service, "verify", return_value=None):
+                jobs.verify_chains()
+            with patch.object(service, "verify", return_value=7):
+                jobs.verify_chains()
+        events = [(line["event"], line["level"]) for line in lines]
+        self.assertIn(("audit_chain_verified", "INFO"), events)
+        broken = [line for line in lines if line["event"] == "audit_chain_broken"]
+        self.assertEqual((broken[0]["level"], broken[0]["seq"]), ("ERROR", 7))

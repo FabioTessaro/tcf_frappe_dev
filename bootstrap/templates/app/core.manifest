@@ -25,15 +25,15 @@ skip uv.lock
 skip frontend/yarn.lock
 adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 9bf7dbcd8862
 adapt .gitignore common/.gitignore.template 1fb81460750e
-adapt README.md common/README.md.template 13283d57ed53
+adapt README.md common/README.md.template 3f7c731751bf
 adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
 adapt justfile common/justfile.template 737dd747e808
 adapt pyproject.toml common/pyproject.toml.template 49308b81404b
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
-adapt contracts.json core/contracts.json.template 311495715daa
+adapt contracts.json core/contracts.json.template c1dae566fa25
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template 2fc7ad625e29
+adapt docs/conformance.md common/docs/conformance.md.template e0a61fc70b26
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
 adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
@@ -45,10 +45,10 @@ skip docs/adr/0006-set-password-links.md
 
 # --- Backend: the app package ------------------------------------------------
 adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
-adapt __APP__/hooks.py common/__APP__/hooks.py.template 6f842f7f2b29
+adapt __APP__/hooks.py common/__APP__/hooks.py.template d0d2b35b5f96
 adapt __APP__/modules.txt common/__APP__/modules.txt.template e8f4400af826
 adapt __APP__/patches.txt common/__APP__/patches.txt.template f849aafb2aa2
-adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 8992b537da00
+adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template a7b7207a6de9
 skip __APP__/locale/*.po
 copy __APP__/public/.gitkeep
 copy __APP__/interface/__init__.py
@@ -63,6 +63,7 @@ copy __APP__/sdk/apps.py
 copy __APP__/sdk/audit.py
 copy __APP__/sdk/boot.py
 copy __APP__/sdk/capabilities.py
+copy __APP__/sdk/classification.py
 copy __APP__/sdk/contracts.py
 copy __APP__/sdk/errors.py
 copy __APP__/sdk/errors_export.py
@@ -77,6 +78,7 @@ copy __APP__/sdk/test_api.py
 copy __APP__/sdk/test_apps.py
 copy __APP__/sdk/test_boot.py
 copy __APP__/sdk/test_capabilities.py
+copy __APP__/sdk/test_classification.py
 copy __APP__/sdk/test_contracts.py
 copy __APP__/sdk/test_errors.py
 copy __APP__/sdk/test_logging.py
@@ -117,6 +119,7 @@ adapt __APP__/__APP___shared/tests/test_portal_page.py core/__APP__/__APP___shar
 # The audit trail (guide 302).
 copy __APP__/audit/__init__.py
 copy __APP__/audit/constants.py
+copy __APP__/audit/denials.py
 copy __APP__/audit/doctype/__init__.py
 copy __APP__/audit/doctype/audit_event/__init__.py
 copy __APP__/audit/doctype/audit_event/audit_event.json
@@ -126,10 +129,12 @@ copy __APP__/audit/doctype/audit_stream/audit_stream.json
 copy __APP__/audit/doctype/audit_stream/audit_stream.py
 copy __APP__/audit/errors.py
 copy __APP__/audit/events.py
+copy __APP__/audit/jobs.py
 copy __APP__/audit/patches/__init__.py
 copy __APP__/audit/patches/create_auditor_role.py
 copy __APP__/audit/service.py
 copy __APP__/audit/tests/__init__.py
+copy __APP__/audit/tests/test_access_events.py
 copy __APP__/audit/tests/test_service.py
 
 # The party model (guide 21), the classification scheme (guide 23) and
@@ -165,10 +170,14 @@ copy __APP__/party/validation.py
 copy __APP__/classification/__init__.py
 copy __APP__/classification/constants.py
 copy __APP__/classification/doctype/__init__.py
+copy __APP__/classification/doctype/classification_authorisation/__init__.py
+copy __APP__/classification/doctype/classification_authorisation/classification_authorisation.json
+copy __APP__/classification/doctype/classification_authorisation/classification_authorisation.py
 copy __APP__/classification/doctype/classification_level/__init__.py
 copy __APP__/classification/doctype/classification_level/classification_level.json
 copy __APP__/classification/doctype/classification_level/classification_level.py
 copy __APP__/classification/errors.py
+copy __APP__/classification/events.py
 copy __APP__/classification/patches/__init__.py
 copy __APP__/classification/patches/install_recommended_levels.py
 copy __APP__/classification/tests/__init__.py
@@ -315,9 +324,9 @@ copy frontend/src/shared/frappe/session.ts
 copy frontend/src/shared/frappe/session.test.ts
 copy frontend/src/shared/frappe/types.ts
 # Generated from the framework's error codes only.
-adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template b49a9b5a2372
-adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 78fcb4ba6fbf
-adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 6b2f1ea26e71
+adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template e3aad7363e74
+adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 8054786efeac
+adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 7a1c845ff1fc
 copy frontend/src/shared/i18n/apply-language.ts
 copy frontend/src/shared/i18n/apply-language.test.ts
 copy frontend/src/shared/i18n/index.ts

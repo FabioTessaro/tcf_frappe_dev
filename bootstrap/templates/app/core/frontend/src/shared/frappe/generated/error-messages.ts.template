@@ -17,9 +17,18 @@ export const errorMessages: Record<string, Messages> = {
           immutable: "Audit events cannot be changed or deleted.",
         },
         classification: {
+          authorisation_duplicate:
+            "This user already holds an authorisation for this level in that period.",
+          authorisation_not_needed:
+            "The classification level {level} does not require an authorisation.",
+          below_default:
+            "{level} is below this record's minimum classification, {minimum}.",
           code_immutable: "A code cannot be changed once it is created.",
           code_invalid:
             "Use lowercase letters, digits and underscores, starting with a letter.",
+          not_authorised:
+            "You are not authorised for the classification level {level}.",
+          validity_invalid: "The end date cannot be before the start date.",
         },
         conflict: "Someone else changed this record. Reload it and try again.",
         field: {

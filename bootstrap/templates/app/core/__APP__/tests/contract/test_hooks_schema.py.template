@@ -1,5 +1,5 @@
 """Contract test `hooks_schema` (guide 403): the platform's own hooks of every app validate:
-`portal_apps`, `provides_capabilities`, `core_sdk_version`, `portal_boot`.
+`portal_apps`, `provides_capabilities`, `core_sdk_version`, `portal_boot`, `desk_roles`.
 `party_scoped_doctypes` is checked by the `permissions` contract test (SEC-MOD-002)."""
 
 import re
@@ -78,3 +78,15 @@ class TestHooksSchema(IntegrationTestCase):  # type: ignore[misc]  # Frappe is u
                     self.assertIsInstance(path, str)
                     self.assertTrue(path.startswith(f"{app}."), f"{path} is not in {app}")
                     self.assertTrue(callable(frappe.get_attr(path)))
+
+    def test_sys_acc_008_every_desk_role_exists_with_desk_access(self) -> None:
+        # A Desk role opens Desk to its holders; it must be an employee role (SEC-MOD-007).
+        for app in platform_apps():
+            for role in hook(app, "desk_roles"):
+                with self.subTest(app=app, role=role):
+                    self.assertIsInstance(role, str)
+                    self.assertTrue(frappe.db.exists("Role", role), f"no role {role}")
+                    self.assertTrue(
+                        frappe.db.get_value("Role", role, "desk_access"),
+                        f"{role} has no Desk access (SEC-MOD-007)",
+                    )

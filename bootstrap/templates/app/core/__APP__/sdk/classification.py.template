@@ -1,0 +1,198 @@
+"""Classification checks (guide 23, guide 300, guide 202 `sdk.classification`).
+
+A doctype is **classified** when it has a field `classification` linking to Classification
+Level. The field's default, in the doctype JSON, is the doctype's default level (DOM-CLS-001):
+
+    {"fieldname": "classification", "fieldtype": "Link", "options": "Classification Level",
+     "default": "confidential", ...}
+
+A record without a level has its doctype's default. Core applies the scheme to every classified
+doctype, with nothing for an app to wire:
+
+- a record's level is set to the default when empty and never lowered below it (DOM-CLS-002);
+  only a user authorised for a level may give a record that level;
+- levels with `requires_authorisation` need a valid Classification Authorisation of the user
+  for that level (DOM-CLS-003, SEC-MOD-004). The check is a `has_permission` hook and a
+  `permission_query_conditions` hook on every doctype ("*"), so lists, link fields, reports,
+  Frappe's global search and the stage-2 permission check of semantic search (BE-SRCH) never
+  show a record the user may not open;
+- opening a record whose level has `audit_reads` records a read (DOM-CLS-004): a Desk form or
+  print, or `read(doctype, name)`, which portal read endpoints use. Lists and search results are
+  not recorded; they only show what the checks above allow.
+
+Administrator, Frappe's break-glass account, bypasses permission hooks like every Frappe check.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import getdate, today
+
+from @@APP@@.audit import service
+from @@APP@@.classification.errors import ClassificationErrors
+
+FIELD = "classification"
+LEVEL = "Classification Level"
+AUTHORISATION = "Classification Authorisation"
+_CACHE_KEY = "@@APP@@:classification_levels"
+
+
+def levels() -> dict[str, dict[str, Any]]:
+    """Every Classification Level by code: rank, audit_reads, requires_authorisation,
+    restricted_search (cached; cleared when a level changes)."""
+    found: dict[str, dict[str, Any]] = frappe.cache.get_value(_CACHE_KEY, generator=_load_levels)
+    return found
+
+
+def _load_levels() -> dict[str, dict[str, Any]]:
+    # perm-bypass: the scheme itself is read for every user's checks.
+    rows = frappe.get_all(
+        LEVEL,
+        fields=["name", "rank", "audit_reads", "requires_authorisation", "restricted_search"],
+    )
+    return {
+        row.name: {
+            "rank": int(row.rank or 0),
+            "audit_reads": bool(row.audit_reads),
+            "requires_authorisation": bool(row.requires_authorisation),
+            "restricted_search": bool(row.restricted_search),
+        }
+        for row in rows
+    }
+
+
+def clear_cache() -> None:
+    frappe.cache.delete_value(_CACHE_KEY)
+
+
+def default_level(doctype: str) -> str | None:
+    """DOCTYPE's default level, or None when it is not classified."""
+    df = frappe.get_meta(doctype).get_field(FIELD)
+    if df is None or df.fieldtype != "Link" or df.options != LEVEL:
+        return None
+    return str(df.default) if df.default else None
+
+
+def is_classified(doctype: str) -> bool:
+    df = frappe.get_meta(doctype).get_field(FIELD)
+    return df is not None and df.fieldtype == "Link" and df.options == LEVEL
+
+
+def level_of(doc: Any) -> str | None:
+    """The level of DOC: its own, or its doctype's default."""
+    return doc.get(FIELD) or default_level(doc.doctype)
+
+
+def authorised_levels(user: str | None = None) -> set[str]:
+    """The levels USER (default: the current user) holds a valid authorisation for today."""
+    user = user or frappe.session.user
+    cache: dict[str, set[str]] | None = getattr(frappe.local, "classification_grants", None)
+    if cache is None:
+        cache = frappe.local.classification_grants = {}
+    if user not in cache:
+        on = getdate(today())
+        # perm-bypass: a user's own grants decide what they may see.
+        rows = frappe.get_all(
+            AUTHORISATION,
+            filters={"user": user, "valid_from": ["<=", on]},
+            fields=["classification_level", "valid_to"],
+        )
+        cache[user] = {
+            row.classification_level
+            for row in rows
+            if not row.valid_to or getdate(row.valid_to) >= on
+        }
+    return cache[user]
+
+
+def forget_grants() -> None:
+    """Drop this request's cached grants (after a grant changes)."""
+    frappe.local.classification_grants = {}
+
+
+def is_authorised(level: str | None, user: str | None = None) -> bool:
+    """Whether USER may see records of LEVEL (DOM-CLS-003)."""
+    info = levels().get(level or "")
+    if not info or not info["requires_authorisation"]:
+        return True
+    user = user or frappe.session.user
+    return user == "Administrator" or level in authorised_levels(user)
+
+
+def restricted_levels(user: str | None = None) -> list[str]:
+    """The levels that need an authorisation USER does not hold."""
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return []
+    held = authorised_levels(user)
+    return sorted(
+        code
+        for code, info in levels().items()
+        if info["requires_authorisation"] and code not in held
+    )
+
+
+def has_permission(
+    doc: Any, ptype: str | None = None, user: str | None = None, debug: bool = False
+) -> bool:
+    """`has_permission` hook of every doctype: deny records of a level USER is not
+    authorised for (SEC-MOD-004). It only denies; roles still decide the rest."""
+    if not is_classified(doc.doctype):
+        return True
+    return is_authorised(level_of(doc), user)
+
+
+def query_conditions(user: str | None = None, doctype: str | None = None) -> str:
+    """`permission_query_conditions` hook of every doctype: leave out records of the levels
+    USER is not authorised for, in lists, link fields, reports and search."""
+    if not doctype or not is_classified(doctype):
+        return ""
+    hidden = restricted_levels(user)
+    if not hidden:
+        return ""
+    column = f"`tab{doctype}`.`{FIELD}`"
+    level = f"coalesce(nullif({column}, ''), {frappe.db.escape(default_level(doctype) or '')})"
+    return f"{level} not in ({', '.join(frappe.db.escape(code) for code in hidden)})"
+
+
+def check_level(doc: Document, method: str | None = None) -> None:
+    """doc_events `validate` of every doctype: the default when empty, never below it
+    (DOM-CLS-002), and only a level the user is authorised for."""
+    if not is_classified(doc.doctype):
+        return
+    default = default_level(doc.doctype)
+    if not doc.get(FIELD) and default:
+        doc.set(FIELD, default)
+    level = doc.get(FIELD)
+    known = levels()
+    if level and default and level in known and default in known:
+        if known[level]["rank"] < known[default]["rank"]:
+            raise ClassificationErrors.BELOW_DEFAULT(level=level, minimum=default)
+    before = doc.get_doc_before_save()
+    if (before is None or before.get(FIELD) != level) and not is_authorised(level):
+        raise ClassificationErrors.NOT_AUTHORISED(level=level or "")
+
+
+def record_read(doc: Document, method: str | None = None) -> None:
+    """Record that the current user opened DOC, when its level has `audit_reads`
+    (DOM-CLS-004). doc_events `onload` (Desk form) and `before_print` of every doctype."""
+    if not is_classified(doc.doctype):
+        return
+    level = level_of(doc)
+    info = levels().get(level or "")
+    if not info or not info["audit_reads"]:
+        return
+    service.record("read", category="read", doc=doc, data={"classification": level})
+    # Frappe rolls back GET requests: keep the record.
+    frappe.local.flags.commit = True
+
+
+def read(doctype: str, name: str) -> Document:
+    """Load a record for a portal read endpoint: permission checked, read recorded."""
+    doc = frappe.get_doc(doctype, name)
+    doc.check_permission("read")
+    record_read(doc)
+    return doc

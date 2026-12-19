@@ -14,5 +14,13 @@ RECOMMENDED_LEVELS = (
     {"code": INTERNAL, "label": "Internal", "rank": 10},
     {"code": CONFIDENTIAL, "label": "Confidential", "rank": 20},
     {"code": CUSTOMER_PROPRIETARY, "label": "Customer proprietary", "rank": 30},
-    {"code": EXPORT_CONTROLLED, "label": "Export controlled", "rank": 40, "restricted_search": 1},
+    # EU dual-use technology: named, dated authorisations (DOM-CLS-003) and every read audited.
+    {
+        "code": EXPORT_CONTROLLED,
+        "label": "Export controlled",
+        "rank": 40,
+        "restricted_search": 1,
+        "requires_authorisation": 1,
+        "audit_reads": 1,
+    },
 )

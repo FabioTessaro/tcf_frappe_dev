@@ -1,0 +1,42 @@
+"""Classification Authorisation: one user's access to one level that requires it (DOM-CLS-003)."""
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import getdate
+
+from @@APP@@.classification.errors import ClassificationErrors
+from @@APP@@.sdk import classification
+
+_FAR = "9999-12-31"
+
+
+class ClassificationAuthorisation(Document):  # type: ignore[misc]  # Frappe is untyped
+    def before_insert(self) -> None:
+        self.granted_by = frappe.session.user
+
+    def validate(self) -> None:
+        info = classification.levels().get(self.classification_level)
+        if not info or not info["requires_authorisation"]:
+            raise ClassificationErrors.AUTHORISATION_NOT_NEEDED(level=self.classification_level)
+        if self.valid_to and getdate(self.valid_to) < getdate(self.valid_from):
+            raise ClassificationErrors.VALIDITY_INVALID()
+        self._check_overlap()
+
+    def on_change(self) -> None:
+        classification.forget_grants()
+
+    def _check_overlap(self) -> None:
+        # perm-bypass: other grants of the same user are read to refuse a duplicate.
+        others = frappe.get_all(
+            "Classification Authorisation",
+            filters={
+                "user": self.user,
+                "classification_level": self.classification_level,
+                "name": ["!=", self.name or ""],
+            },
+            fields=["valid_from", "valid_to"],
+        )
+        start, end = getdate(self.valid_from), getdate(self.valid_to or _FAR)
+        for other in others:
+            if getdate(other.valid_from) <= end and start <= getdate(other.valid_to or _FAR):
+                raise ClassificationErrors.AUTHORISATION_DUPLICATE()

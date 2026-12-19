@@ -31,3 +31,38 @@ def _reason(doc: Document) -> dict[str, Any]:
     subject = str(doc.subject or "")
     reason = subject.rsplit(":", 1)[-1].replace("<b>", "").replace("</b>", "").strip()
     return {"reason": reason} if ":" in subject and reason else {}
+
+
+def on_user_validate(doc: Document, method: str | None = None) -> None:
+    # Frappe masks a new secret when it stores it, before on_update: note it here.
+    secret = doc.get("api_secret")
+    doc.flags.api_secret_set = bool(secret) and not doc.is_dummy_password(secret)
+
+
+def on_user_update(doc: Document, method: str | None = None) -> None:
+    """Access changes of a user (SEC-AUD-001): roles granted or revoked, account enabled or
+    disabled (configuration), API keys created, renewed or revoked (security)."""
+    before = doc.get_doc_before_save()
+    old_roles = {row.role for row in before.get("roles", [])} if before else set()
+    new_roles = {row.role for row in doc.get("roles", [])}
+    granted, revoked = sorted(new_roles - old_roles), sorted(old_roles - new_roles)
+    if granted or revoked:
+        service.record(
+            "roles_changed",
+            category="configuration",
+            doc=doc,
+            data={"granted": granted, "revoked": revoked},
+        )
+    if before is not None and bool(before.enabled) != bool(doc.enabled):
+        service.record("enabled" if doc.enabled else "disabled", category="configuration", doc=doc)
+    old_key = before.get("api_key") if before else None
+    if doc.get("api_key") and doc.api_key != old_key:
+        service.record("api_key_created", category="security", doc=doc)
+    elif old_key and not doc.get("api_key"):
+        service.record("api_key_revoked", category="security", doc=doc)
+    elif doc.get("api_key") and doc.flags.api_secret_set:
+        service.record("api_secret_renewed", category="security", doc=doc)
+
+
+def on_user_trash(doc: Document, method: str | None = None) -> None:
+    service.record("deleted", category="configuration", doc=doc)

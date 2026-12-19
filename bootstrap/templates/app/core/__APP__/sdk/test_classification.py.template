@@ -1,0 +1,140 @@
+"""sdk.classification: defaults, authorisations, permission hooks, audited reads (guide 23)."""
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, today
+
+from @@APP@@.classification.errors import ClassificationErrors
+from @@APP@@.sdk import classification
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.roles import PARTY_MANAGER
+from @@APP@@.sdk.testing import make_party, make_user
+
+RESTRICTED = "t_restricted"  # a test level: authorisation required, reads audited
+LOW = "public"
+
+
+def grant(user: str, level: str = RESTRICTED, **fields: object) -> str:
+    doc = frappe.get_doc(
+        {
+            "doctype": classification.AUTHORISATION,
+            "user": user,
+            "classification_level": level,
+            "reason": "Export licence EX-1",
+            "valid_from": today(),
+            **fields,
+        }
+    ).insert()
+    classification.forget_grants()
+    return str(doc.name)
+
+
+class TestClassification(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        if not frappe.db.exists(classification.LEVEL, RESTRICTED):
+            frappe.get_doc(
+                {
+                    "doctype": classification.LEVEL,
+                    "code": RESTRICTED,
+                    "label": "Test secret",
+                    "rank": 45,
+                    "requires_authorisation": 1,
+                    "audit_reads": 1,
+                }
+            ).insert()
+        classification.clear_cache()
+        cls.cleared = make_user("cls-cleared@example.com", roles=[PARTY_MANAGER])
+        cls.other = make_user("cls-other@example.com", roles=[PARTY_MANAGER])
+
+    def setUp(self) -> None:
+        for user in (self.cleared, self.other):
+            for name in frappe.get_all(
+                classification.AUTHORISATION, filters={"user": user}, pluck="name"
+            ):
+                frappe.delete_doc(classification.AUTHORISATION, name)
+        classification.forget_grants()
+        self.secret = make_party("Secret Party", classification=RESTRICTED)
+
+    def assertCode(self, code: object, run: object) -> None:  # noqa: N802 — unittest style
+        with self.assertRaises(AppError) as caught:
+            run()  # type: ignore[operator]
+        self.assertEqual(caught.exception.code, code)
+
+    def test_dom_cls_001_a_doctype_is_classified_by_its_field_and_default(self) -> None:
+        self.assertTrue(classification.is_classified("Party"))
+        self.assertEqual(classification.default_level("Party"), "internal")
+        self.assertFalse(classification.is_classified("ToDo"))
+        self.assertIsNone(classification.default_level("ToDo"))
+
+    def test_dom_cls_002_never_below_the_doctype_default(self) -> None:
+        self.assertCode(
+            ClassificationErrors.BELOW_DEFAULT,
+            lambda: make_party("Too Low", classification=LOW),
+        )
+
+    def test_dom_cls_002_only_an_authorised_user_sets_a_restricted_level(self) -> None:
+        with self.set_user(self.other):
+            self.assertCode(
+                ClassificationErrors.NOT_AUTHORISED,
+                lambda: make_party("Not Mine", classification=RESTRICTED),
+            )
+        grant(self.cleared)
+        with self.set_user(self.cleared):
+            make_party("Mine", classification=RESTRICTED)
+
+    def test_dom_cls_003_records_need_an_authorisation_for_their_level(self) -> None:
+        doc = frappe.get_doc("Party", self.secret)
+        self.assertFalse(frappe.has_permission("Party", "read", doc=doc, user=self.other))
+        grant(self.cleared)
+        self.assertTrue(frappe.has_permission("Party", "read", doc=doc, user=self.cleared))
+
+    def test_dom_cls_003_lists_links_and_search_leave_them_out(self) -> None:
+        public = make_party("Plain Party")
+        grant(self.cleared)
+        with self.set_user(self.other):
+            names = set(frappe.get_list("Party", pluck="name", limit=0))
+            self.assertIn(public, names)
+            self.assertNotIn(self.secret, names)
+        with self.set_user(self.cleared):
+            self.assertIn(self.secret, set(frappe.get_list("Party", pluck="name", limit=0)))
+
+    def test_dom_cls_003_an_authorisation_counts_only_while_it_is_valid(self) -> None:
+        grant(self.cleared, valid_from=add_days(today(), -10), valid_to=add_days(today(), -1))
+        self.assertNotIn(RESTRICTED, classification.authorised_levels(self.cleared))
+        grant(self.cleared, valid_from=add_days(today(), 1))
+        self.assertNotIn(RESTRICTED, classification.authorised_levels(self.cleared))
+
+    def test_authorisations_are_only_for_levels_that_need_them_and_never_overlap(self) -> None:
+        self.assertCode(
+            ClassificationErrors.AUTHORISATION_NOT_NEEDED,
+            lambda: grant(self.cleared, level="internal"),
+        )
+        grant(self.cleared)
+        self.assertCode(ClassificationErrors.AUTHORISATION_DUPLICATE, lambda: grant(self.cleared))
+
+    def test_sec_aud_001_authorisations_are_audited_with_who_granted_them(self) -> None:
+        name = grant(self.cleared)
+        self.assertEqual(
+            frappe.db.get_value(classification.AUTHORISATION, name, "granted_by"),
+            frappe.session.user,
+        )
+        events = frappe.get_all(
+            "Audit Event",
+            filters={"ref_doctype": classification.AUTHORISATION, "ref_name": name},
+            pluck="category",
+        )
+        self.assertIn("configuration", events)
+
+    def test_dom_cls_004_opening_a_record_records_a_read(self) -> None:
+        doc = frappe.get_doc("Party", self.secret)
+        with patch("@@APP@@.audit.service.record") as record:
+            doc.run_method("onload")
+            classification.read("Party", self.secret)
+            plain = frappe.get_doc("Party", make_party("Plain Read"))
+            plain.run_method("onload")
+        reads = [c for c in record.call_args_list if c.kwargs.get("category") == "read"]
+        self.assertEqual([c.kwargs["doc"].name for c in reads], [self.secret, self.secret])

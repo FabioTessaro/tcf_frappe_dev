@@ -4,10 +4,14 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from werkzeug.exceptions import Forbidden  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.exceptions import (  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+    Forbidden,
+    HTTPException,
+)
 from werkzeug.test import EnvironBuilder  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
@@ -110,3 +114,43 @@ class TestRequests(IntegrationTestCase):  # type: ignore[misc]  # Frappe is unty
             response = Response(frappe_error, status=403, mimetype="application/json")
             requests.after_request(response, req)
         self.assertEqual(json.loads(response.get_data())["exc_type"], "PermissionError")
+
+
+class TestDeskGate(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.employee = make_user("gate-employee@example.com")
+        cls.manager = make_user("gate-manager@example.com", roles=["System Manager"])
+        cls.auditor = make_user("gate-auditor@example.com", roles=["Auditor"])
+        cls.external = make_user("gate-external@example.com", website_user=True)
+
+    def sent_to_portal(self, user: str, path: str = "/desk/party") -> bool:
+        with self.set_user(user), request(path), patch.object(requests, "record_denial") as denial:
+            try:
+                requests.desk_gate()
+            except HTTPException as exc:
+                assert exc.response is not None
+                self.assertEqual(exc.response.headers["Location"], requests.PORTAL_PATH)
+                denial.assert_called_once()
+                return True
+        return False
+
+    def test_sys_acc_008_desk_is_closed_without_a_desk_role(self) -> None:
+        self.assertTrue(self.sent_to_portal(self.employee))
+        self.assertTrue(self.sent_to_portal(self.employee, "/desk"))
+        self.assertTrue(self.sent_to_portal(self.employee, "/app/party"))
+        self.assertTrue(self.sent_to_portal(self.auditor))
+
+    def test_sys_acc_008_system_managers_and_desk_roles_enter(self) -> None:
+        self.assertFalse(self.sent_to_portal(self.manager))
+        self.assertFalse(self.sent_to_portal("Administrator"))
+        with patch.object(requests, "desk_roles", return_value=frozenset({"Auditor"})):
+            self.assertFalse(self.sent_to_portal(self.auditor))
+            self.assertTrue(self.sent_to_portal(self.employee))
+
+    def test_sys_acc_008_other_paths_and_website_users_are_left_alone(self) -> None:
+        self.assertFalse(self.sent_to_portal(self.employee, "/portal"))
+        self.assertFalse(self.sent_to_portal(self.employee, "/desktop"))
+        self.assertFalse(self.sent_to_portal(self.employee, "/api/method/ping"))
+        self.assertFalse(self.sent_to_portal(self.external))

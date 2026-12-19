@@ -21,7 +21,7 @@ msgstr ""
 msgid "A Website User (SEC-MOD-003)."
 msgstr ""
 
-#: @@APP@@/classification/errors.py:14 @@APP@@/party/errors.py:26
+#: @@APP@@/classification/errors.py:26 @@APP@@/party/errors.py:26
 msgid "A code cannot be changed once it is created."
 msgstr ""
 
@@ -38,6 +38,12 @@ msgstr ""
 #. Description of a DocType
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:5
 msgid "A level of the data classification scheme (guide 23). Referenced in code by code only (DOM-CLS-006)."
+msgstr ""
+
+#. Description of the 'Classification level' (Link) field in DocType
+#. 'Classification Authorisation'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:37
+msgid "A level that requires authorisation (DOM-CLS-003)."
 msgstr ""
 
 #: @@APP@@/party/errors.py:32
@@ -88,6 +94,7 @@ msgstr ""
 #. Name of a role
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:218
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:51
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:89
 msgid "Auditor"
 msgstr ""
 
@@ -138,8 +145,19 @@ msgid "Classification"
 msgstr ""
 
 #. Name of a DocType
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:76
+msgid "Classification Authorisation"
+msgstr ""
+
+#. Name of a DocType
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:72
 msgid "Classification Level"
+msgstr ""
+
+#. Label of the classification_level (Link) field in DocType 'Classification
+#. Authorisation'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:32
+msgid "Classification level"
 msgstr ""
 
 #. Option for the 'Screening status' (Select) field in DocType 'Party'
@@ -219,6 +237,17 @@ msgstr ""
 #. Member'
 #: @@APP@@/party/doctype/party_member/party_member.json:41
 msgid "For example: purchasing contact."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:5
+msgid "Gives one user access to records of one classification level that requires authorisation (DOM-CLS-003). Every grant and change is audited."
+msgstr ""
+
+#. Label of the granted_by (Link) field in DocType 'Classification
+#. Authorisation'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:68
+msgid "Granted by"
 msgstr ""
 
 #. Label of the rate_limit_guest (Int) field in DocType 'Core Settings'
@@ -467,7 +496,10 @@ msgid "Reads."
 msgstr ""
 
 #. Label of the reason (Small Text) field in DocType 'Audit Event'
+#. Label of the reason (Small Text) field in DocType 'Classification
+#. Authorisation'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:124
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:42
 msgid "Reason"
 msgstr ""
 
@@ -555,6 +587,7 @@ msgstr ""
 #. Name of a role
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:212
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:47
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:80
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:76
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:46
 #: @@APP@@/party/doctype/party/party.json:134
@@ -579,7 +612,12 @@ msgstr ""
 msgid "The app's doctype holding the data of this type, linked 1:1 to Party (DOM-PTY-005)."
 msgstr ""
 
-#: @@APP@@/party/errors.py:30
+#: @@APP@@/classification/errors.py:37
+#, python-brace-format
+msgid "The classification level {level} does not require an authorisation."
+msgstr ""
+
+#: @@APP@@/classification/errors.py:27 @@APP@@/party/errors.py:30
 msgid "The end date cannot be before the start date."
 msgstr ""
 
@@ -612,6 +650,10 @@ msgstr ""
 
 #: @@APP@@/sdk/errors.py:190
 msgid "This record does not exist or you cannot see it."
+msgstr ""
+
+#: @@APP@@/classification/errors.py:40
+msgid "This user already holds an authorisation for this level in that period."
 msgstr ""
 
 #: @@APP@@/party/errors.py:40
@@ -663,13 +705,15 @@ msgstr ""
 msgid "Use at most {limit} characters."
 msgstr ""
 
-#: @@APP@@/classification/errors.py:12 @@APP@@/party/errors.py:24
+#: @@APP@@/classification/errors.py:24 @@APP@@/party/errors.py:24
 msgid "Use lowercase letters, digits and underscores, starting with a letter."
 msgstr ""
 
 #. Label of the user (Link) field in DocType 'Audit Event'
+#. Label of the user (Link) field in DocType 'Classification Authorisation'
 #. Label of the user (Link) field in DocType 'Party Member'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:73
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:22
 #: @@APP@@/party/doctype/party_member/party_member.json:22
 msgid "User"
 msgstr ""
@@ -679,18 +723,23 @@ msgstr ""
 msgid "User agent"
 msgstr ""
 
+#. Label of the valid_from (Date) field in DocType 'Classification
+#. Authorisation'
 #. Label of the valid_from (Date) field in DocType 'Party Identifier'
 #. Label of the valid_from (Date) field in DocType 'Party Member'
 #. Label of the valid_from (Date) field in DocType 'Party Role'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:53
 #: @@APP@@/party/doctype/party_identifier/party_identifier.json:33
 #: @@APP@@/party/doctype/party_member/party_member.json:56
 #: @@APP@@/party/doctype/party_role/party_role.json:25
 msgid "Valid from"
 msgstr ""
 
+#. Label of the valid_to (Date) field in DocType 'Classification Authorisation'
 #. Label of the valid_to (Date) field in DocType 'Party Identifier'
 #. Label of the valid_to (Date) field in DocType 'Party Member'
 #. Label of the valid_to (Date) field in DocType 'Party Role'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:61
 #: @@APP@@/party/doctype/party_identifier/party_identifier.json:39
 #: @@APP@@/party/doctype/party_member/party_member.json:62
 #: @@APP@@/party/doctype/party_role/party_role.json:31
@@ -713,6 +762,12 @@ msgstr ""
 msgid "When several installed apps provide a capability, the one chosen here serves it (DOM-CAP-004)."
 msgstr ""
 
+#. Description of the 'Reason' (Small Text) field in DocType 'Classification
+#. Authorisation'
+#: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:44
+msgid "Why this person needs access, e.g. the export licence or contract."
+msgstr ""
+
 #. Label of the rate_limit_write (Int) field in DocType 'Core Settings'
 #: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:64
 msgid "Write (per user)"
@@ -725,6 +780,11 @@ msgstr ""
 
 #: @@APP@@/sdk/errors.py:191
 msgid "You are not allowed to do this."
+msgstr ""
+
+#: @@APP@@/classification/errors.py:34
+#, python-brace-format
+msgid "You are not authorised for the classification level {level}."
 msgstr ""
 
 #: @@APP@@/account/errors.py:10
@@ -787,6 +847,11 @@ msgstr ""
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:95
 msgid "system"
+msgstr ""
+
+#: @@APP@@/classification/errors.py:30
+#, python-brace-format
+msgid "{level} is below this record's minimum classification, {minimum}."
 msgstr ""
 
 #: @@APP@@/party/errors.py:35

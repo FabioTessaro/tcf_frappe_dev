@@ -1,12 +1,13 @@
 """Request hooks of the core app (ADR 0005): trace ids, the request guard, response headers.
 
 - `before_request`: takes the client's `X-Trace-Id` or creates one (SYS-LIFE-001), then the
-  request guard (SEC-MOD-020).
+  request guard (SEC-MOD-020) and the Desk gate (SYS-ACC-008).
 - `guard` also runs as an auth hook: Frappe authenticates API keys and tokens after the
   before_request hooks, so service accounts are only known there.
 - `after_request`: `X-Trace-Id`, `X-Build-Id` (CT-BOOT-003) and the security headers
   (SEC-BASE-007) on every response; Frappe's own errors in the error envelope for the
-  platform's clients (CT-ERR-001).
+  platform's clients (CT-ERR-001); a signed-in user's 403 recorded as a permission denial
+  (SEC-AUD-001).
 """
 
 from __future__ import annotations
@@ -16,15 +17,24 @@ import re
 from typing import Any
 
 import frappe
-from werkzeug.exceptions import Forbidden  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.exceptions import (  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+    Forbidden,
+    HTTPException,
+)
+from werkzeug.utils import redirect  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
+from @@APP@@.audit.denials import record_denial
 from @@APP@@.sdk.api import registry
 from @@APP@@.sdk.boot import build_id
 from @@APP@@.sdk.errors import AppError, CoreErrors
 from @@APP@@.sdk.logging import TRACE_HEADER, set_trace_id, trace_id
 
 PORTAL_PATH = "/portal"
+
+# Desk's paths in Frappe 16 (`/app` redirects to `/desk`), and the roles that always enter it.
+DESK_PATHS = ("/desk", "/app")
+DESK_ALWAYS = frozenset({"System Manager", "Administrator"})
 
 # Frappe endpoints external users need besides the sdk-declared methods (SEC-MOD-020): login
 # and logout, and the two calls the socket.io server makes with the user's cookie.
@@ -60,6 +70,7 @@ def before_request() -> None:
     request = frappe.local.request
     set_trace_id(request.headers.get(TRACE_HEADER))
     guard()
+    desk_gate()
 
 
 def guard() -> None:
@@ -82,6 +93,30 @@ def guard() -> None:
     raise Forbidden(response=CoreErrors.FORBIDDEN().response())
 
 
+def desk_roles() -> frozenset[str]:
+    """The roles installed apps give Desk screens (`desk_roles` hooks, SYS-ACC-008)."""
+    return frozenset(str(role) for role in frappe.get_hooks("desk_roles") or [])
+
+
+def desk_gate() -> None:
+    """Desk is open only to the installed apps' `desk_roles`, System Manager and Administrator;
+    other employees go to the portal (SYS-ACC-008). Permissions still decide what anyone may
+    read or change: this only closes the door to an empty Desk."""
+    path = frappe.local.request.path
+    if not any(path == p or path.startswith(f"{p}/") for p in DESK_PATHS):
+        return
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return  # Frappe sends guests to its login page
+    if frappe.get_cached_value("User", user, "user_type") != "System User":
+        return  # Frappe never opens Desk to Website Users
+    roles = set(frappe.get_roles(user))
+    if roles & DESK_ALWAYS or roles & desk_roles():
+        return
+    record_denial(path, frappe.local.request.method, area="desk")
+    raise HTTPException(response=redirect(PORTAL_PATH, code=302))
+
+
 def after_request(response: Response, request: Request) -> None:
     headers = response.headers
     headers[TRACE_HEADER] = trace_id()
@@ -95,6 +130,8 @@ def after_request(response: Response, request: Request) -> None:
         headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
     if request.headers.get(TRACE_HEADER) and request.path.startswith("/api/"):
         _envelope(response)
+    if response.status_code == 403:
+        record_denial(request.path, request.method)
 
 
 def _method(request: Request) -> str | None:

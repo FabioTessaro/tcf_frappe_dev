@@ -74,12 +74,58 @@ doc_events = {
         "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
     },
     "Classification Level": {
+        "on_update": "@@APP@@.classification.events.on_level_update",
+        "on_trash": "@@APP@@.classification.events.on_level_trash",
+    },
+    "Classification Authorisation": {
         "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
         "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
     },
-    # Members of a party never get Desk access (SEC-MOD-003).
-    "User": {"validate": "@@APP@@.party.events.on_user_validate"},
+    # Who may do what (SEC-AUD-001): roles, permission rules, user permissions, profiles.
+    "Role": {
+        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
+        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+    },
+    "Custom DocPerm": {
+        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
+        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+    },
+    "User Permission": {
+        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
+        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+    },
+    "Role Profile": {
+        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
+        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+    },
+    "Module Profile": {
+        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
+        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+    },
+    # Members of a party never get Desk access (SEC-MOD-003); access changes are audited.
+    "User": {
+        "validate": [
+            "@@APP@@.party.events.on_user_validate",
+            "@@APP@@.audit.events.on_user_validate",
+        ],
+        "on_update": "@@APP@@.audit.events.on_user_update",
+        "on_trash": "@@APP@@.audit.events.on_user_trash",
+    },
+    # Classification on every classified doctype (DOM-CLS-002, 004); a no-op elsewhere.
+    "*": {
+        "validate": "@@APP@@.sdk.classification.check_level",
+        "onload": "@@APP@@.sdk.classification.record_read",
+        "before_print": "@@APP@@.sdk.classification.record_read",
+    },
 }
+
+# Classification authorisation on every doctype (DOM-CLS-003, SEC-MOD-004): records of a level
+# the user is not authorised for are denied and left out of lists, links, reports and search.
+has_permission = {"*": "@@APP@@.sdk.classification.has_permission"}
+permission_query_conditions = {"*": "@@APP@@.sdk.classification.query_conditions"}
+
+# The audit chains are verified every night; the outcome is logged (SEC-AUD-006).
+scheduler_events = {"daily": ["@@APP@@.audit.jobs.verify_chains"]}
 @@ENDIF IS_CORE@@
 @@IFNOT IS_CORE@@
 

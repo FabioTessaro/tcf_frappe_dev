@@ -1,0 +1,46 @@
+"""Permission denials (guide 302, SEC-AUD-001, SEC-AUD-020).
+
+Every denial of a signed-in user is recorded as a security event: a 403 answer, and the Desk
+gate (SYS-ACC-008). Repeats of the same denial (same user, method and path) within
+`REPEAT_WINDOW` seconds are one event, so a page retrying a call does not flood the trail; the
+anomaly alerts of SEC-AUD-020 work on these events.
+
+A denial ends its request's transaction with a rollback, so the event is written and committed
+on its own, after the response is built.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+import frappe
+
+from @@APP@@.audit import service
+from @@APP@@.sdk.logging import get_logger
+
+REPEAT_WINDOW = 60
+
+_log = get_logger("@@APP@@.audit")
+
+
+def record_denial(path: str, method: str, *, area: str = "api") -> bool:
+    """Record that the current user was denied PATH; False for a guest or a repeat."""
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return False
+    key = "@@APP@@:denied:" + hashlib.sha256(f"{user}|{method}|{path}".encode()).hexdigest()
+    if frappe.cache.get_value(key):
+        return False
+    frappe.cache.set_value(key, 1, expires_in_sec=REPEAT_WINDOW)
+    try:
+        service.record(
+            "permission_denied",
+            category="security",
+            data={"path": path[:500], "method": method, "area": area},
+        )
+        frappe.db.commit()  # nosemgrep: the request's own transaction already ended
+    except Exception:
+        frappe.db.rollback()
+        _log.error("permission_denial_not_recorded", path=path[:500], method=method)
+        return False
+    return True

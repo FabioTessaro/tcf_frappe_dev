@@ -1,0 +1,39 @@
+"""Contract test `permissions` (guide 403, guide 300): every doctype of the platform's apps
+defines its role permissions, and none is open to everyone."""
+
+import unittest
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.tests.contract.apps import platform_apps
+
+# Roles every user, or every visitor, holds (SEC-MOD-001). No doctype is deliberately public
+# yet; one that is would be listed here with the guest API that serves it.
+OPEN_ROLES = frozenset({"All", "Guest"})
+
+
+def doctypes() -> list[str]:
+    """The doctypes of the platform's apps, child tables excluded: they take their parent's."""
+    modules = frappe.get_all(
+        "Module Def", filters={"app_name": ["in", platform_apps()]}, pluck="name"
+    )
+    found: list[str] = frappe.get_all(
+        "DocType", filters={"module": ["in", modules], "istable": 0}, pluck="name", order_by="name"
+    )
+    return found
+
+
+class TestPermissions(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_mod_001_every_doctype_defines_role_permissions(self) -> None:
+        found = doctypes()
+        self.assertTrue(found, "no doctype found: the scan is broken")
+        for doctype in found:
+            with self.subTest(doctype=doctype):
+                roles = {p.role for p in frappe.get_meta(doctype).permissions}
+                self.assertTrue(roles, f"{doctype} defines no role permissions")
+                self.assertEqual(roles & OPEN_ROLES, set(), f"{doctype} is open to everyone")
+
+    @unittest.skip("the party model does not exist yet (docs/conformance.md, SEC-MOD-002)")
+    def test_sec_mod_002_party_scoped_doctypes_declare_their_party_field(self) -> None:
+        pass

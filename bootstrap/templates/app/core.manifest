@@ -23,17 +23,19 @@ skip frontend/stylelint.shared.js
 skip LICENSE
 skip uv.lock
 skip frontend/yarn.lock
-adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 39b8d5eb1c9b
+adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 0f8392f56671
 adapt .gitignore common/.gitignore.template 1fb81460750e
-adapt README.md common/README.md.template 7cb137086d2a
+adapt README.md common/README.md.template 13283d57ed53
 adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
-adapt justfile common/justfile.template c315f7aade50
+adapt justfile common/justfile.template d2d2f4ba7433
 adapt pyproject.toml common/pyproject.toml.template 49308b81404b
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
+# The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
+adapt contracts.json core/contracts.json.template 5243e0b5a21b
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template 9863220f100a
+adapt docs/conformance.md common/docs/conformance.md.template 92fe4de37bdb
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
-adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template c0069114e1b5
+adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
 adapt docs/adr/0005-core-request-hooks.md core/docs/adr/0003-core-request-hooks.md.template 1d9fd232ff47
 # The project's decisions: the component library, its texts, reset links.
@@ -43,7 +45,7 @@ skip docs/adr/0006-set-password-links.md
 
 # --- Backend: the app package ------------------------------------------------
 adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
-adapt __APP__/hooks.py common/__APP__/hooks.py.template f57aaface9a9
+adapt __APP__/hooks.py common/__APP__/hooks.py.template 2e4b507a26e0
 adapt __APP__/modules.txt common/__APP__/modules.txt.template 98943a329db7
 adapt __APP__/patches.txt common/__APP__/patches.txt.template 8ba1ad8f89b2
 adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 0a333087acd3
@@ -60,6 +62,7 @@ copy __APP__/sdk/api.py
 copy __APP__/sdk/apps.py
 copy __APP__/sdk/audit.py
 copy __APP__/sdk/boot.py
+copy __APP__/sdk/contracts.py
 copy __APP__/sdk/errors.py
 copy __APP__/sdk/errors_export.py
 copy __APP__/sdk/logging.py
@@ -71,11 +74,21 @@ copy __APP__/sdk/testing.py
 copy __APP__/sdk/test_api.py
 copy __APP__/sdk/test_apps.py
 copy __APP__/sdk/test_boot.py
+copy __APP__/sdk/test_contracts.py
 copy __APP__/sdk/test_errors.py
 copy __APP__/sdk/test_logging.py
 copy __APP__/sdk/test_preferences.py
 copy __APP__/sdk/test_schemas_export.py
 copy __APP__/sdk/test_testing.py
+
+# Backend contract tests (guide 403).
+copy __APP__/tests/__init__.py
+copy __APP__/tests/contract/__init__.py
+copy __APP__/tests/contract/apps.py
+copy __APP__/tests/contract/test_error_catalog.py
+copy __APP__/tests/contract/test_hooks_schema.py
+copy __APP__/tests/contract/test_permissions.py
+copy __APP__/tests/contract/test_whitelist.py
 
 # Request hooks, core settings (ADR 0005 of the core app).
 copy __APP__/__APP___shared/__init__.py
@@ -84,8 +97,10 @@ copy __APP__/__APP___shared/doctype/core_settings/__init__.py
 copy __APP__/__APP___shared/doctype/core_settings/core_settings.json
 copy __APP__/__APP___shared/doctype/core_settings/core_settings.py
 copy __APP__/__APP___shared/events.py
+copy __APP__/__APP___shared/install.py
 copy __APP__/__APP___shared/requests.py
 copy __APP__/__APP___shared/tests/__init__.py
+copy __APP__/__APP___shared/tests/test_install.py
 copy __APP__/__APP___shared/tests/test_requests.py
 copy __APP__/__APP___shared/tests/test_settings.py
 copy __APP__/__APP___shared/tests/test_structure.py
@@ -330,6 +345,7 @@ copy frontend/tests/axe.d.ts
 copy frontend/tests/contract/component-folders.test.ts
 copy frontend/tests/contract/locales-parity.test.ts
 copy frontend/tests/contract/manifests.test.ts
+copy frontend/tests/contract/slices.test.ts
 copy frontend/tests/contract/texts.test.ts
 # Checks of the project's style system and icon set.
 skip frontend/tests/contract/icons.test.ts

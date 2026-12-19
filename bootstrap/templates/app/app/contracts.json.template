@@ -1,0 +1,9 @@
+{
+  "//": "GENERATED — do not edit; the API contract of @@APP@@; generator: @@CORE_APP@@.sdk.contracts",
+  "errors": {
+    "codes": {},
+    "generic": {}
+  },
+  "integration": {},
+  "methods": {}
+}

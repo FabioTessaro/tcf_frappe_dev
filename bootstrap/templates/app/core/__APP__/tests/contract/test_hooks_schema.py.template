@@ -1,0 +1,75 @@
+"""Contract test `hooks_schema` (guide 403): the platform's own hooks of every app validate:
+`portal_apps`, `provides_capabilities`, `core_sdk_version`, `portal_boot`."""
+
+import re
+from typing import Any
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from pydantic import ValidationError
+
+from @@APP@@.sdk.apps import PortalApp
+from @@APP@@.@@APP@@_shared.install import (
+    CORE_APP,
+    IncompatibleApp,
+    check_core_sdk_version,
+    core_sdk_version,
+)
+from @@APP@@.tests.contract.apps import feature_apps, platform_apps
+
+_CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
+
+
+def hook(app: str, name: str) -> list[Any]:
+    """The values APP's hooks.py gives NAME (a list, as Frappe collects them)."""
+    return list(frappe.get_hooks(name, app_name=app) or [])
+
+
+class TestHooksSchema(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_ct_reg_001_every_portal_apps_entry_validates(self) -> None:
+        ids: dict[str, str] = {}
+        for app in platform_apps():
+            for entry in hook(app, "portal_apps"):
+                with self.subTest(app=app, entry=entry):
+                    try:
+                        parsed = PortalApp.model_validate(entry)
+                    except ValidationError as exc:
+                        self.fail(f"{app}: portal_apps entry {entry!r} is invalid: {exc}")
+                    self.assertNotIn(parsed.id, ids, f"id {parsed.id!r} also used by an app")
+                    ids[parsed.id] = app
+
+    def test_dom_cap_001_every_provides_capabilities_entry_validates(self) -> None:
+        # No capability is defined yet (docs/conformance.md): only the form is checked, so a
+        # provider never registers anything but a class of its own interface.
+        for app in platform_apps():
+            for declared in hook(app, "provides_capabilities"):
+                with self.subTest(app=app):
+                    self.assertIsInstance(declared, dict)
+                    for name, target in declared.items():
+                        self.assertRegex(name, _CAPABILITY)
+                        self.assertIsInstance(target, str)
+                        self.assertTrue(
+                            target.startswith(f"{app}.interface."),
+                            f"{name}: {target} is not in {app}.interface",
+                        )
+                        self.assertIsInstance(frappe.get_attr(target), type)
+
+    def test_sys_dep_002_core_declares_the_sdk_version_it_provides(self) -> None:
+        self.assertEqual(len(hook(CORE_APP, "core_sdk_version")), 1)
+        core_sdk_version()  # a valid version
+
+    def test_sys_dep_002_every_app_supports_the_core_sdk(self) -> None:
+        for app in feature_apps():
+            with self.subTest(app=app):
+                try:
+                    check_core_sdk_version(app)
+                except IncompatibleApp as exc:
+                    self.fail(str(exc))
+
+    def test_ct_boot_001_every_portal_boot_entry_is_a_function(self) -> None:
+        for app in platform_apps():
+            for path in hook(app, "portal_boot"):
+                with self.subTest(app=app, path=path):
+                    self.assertIsInstance(path, str)
+                    self.assertTrue(path.startswith(f"{app}."), f"{path} is not in {app}")
+                    self.assertTrue(callable(frappe.get_attr(path)))

@@ -27,7 +27,7 @@ class TestAccountApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe is un
     def test_be_api_001_set_language_is_a_portal_write(self) -> None:
         self.assertEqual(registry["@@APP@@.account.api.set_language"], "portal")
         self.assertEqual(
-            frappe.allowed_http_methods_for_whitelisted_func[api.set_language], ["POST"]
+            list(frappe.allowed_http_methods_for_whitelisted_func[api.set_language]), ["POST"]
         )
         with self.set_user("Guest"):
             self.assertEqual(error(api.set_language(code="it"))["code"], "core.session_expired")
@@ -55,7 +55,7 @@ class TestPreferencesApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe i
     def test_be_api_001_set_preferences_is_a_portal_write(self) -> None:
         self.assertEqual(registry["@@APP@@.account.api.set_preferences"], "portal")
         self.assertEqual(
-            frappe.allowed_http_methods_for_whitelisted_func[api.set_preferences], ["POST"]
+            list(frappe.allowed_http_methods_for_whitelisted_func[api.set_preferences]), ["POST"]
         )
         with self.set_user("Guest"):
             body = error(api.set_preferences(values={"@@APP@@.a.b": 1}))

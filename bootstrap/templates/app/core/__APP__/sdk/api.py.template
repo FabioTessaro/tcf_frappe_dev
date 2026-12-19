@@ -22,6 +22,7 @@ from __future__ import annotations
 import inspect
 import warnings
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any, Literal, get_type_hints
 
 import frappe
@@ -39,6 +40,22 @@ RATE_WINDOW_SECONDS = 60
 # Dotted paths of every method declared through these decorators, by surface: the request
 # guard allows external users exactly these (SEC-MOD-021).
 registry: dict[str, Surface] = {}
+
+
+@dataclass(frozen=True)
+class ApiContract:
+    """What a client relies on in one declared method: exported by `sdk.contracts` and compared
+    with the last release by `just api-diff` (BE-API-032)."""
+
+    surface: Surface
+    methods: tuple[str, ...]
+    input: type[BaseModel] | None
+    output: type[BaseModel] | None
+    deprecated_since: str | None
+
+
+# Dotted path → contract of every method declared through these decorators.
+contracts: dict[str, ApiContract] = {}
 
 
 def portal_api(
@@ -114,6 +131,9 @@ def _decorator(
         method.platform_api = surface  # type: ignore[attr-defined]  # read by the contract tests
         registry[path] = surface
         methods = ["POST"] if write else ["GET", "POST"]
+        contracts[path] = ApiContract(
+            surface, tuple(methods), input_model, output_model, deprecated_since
+        )
         whitelisted: Callable[..., Any] = frappe.whitelist(
             allow_guest=surface == "guest", methods=methods
         )(method)

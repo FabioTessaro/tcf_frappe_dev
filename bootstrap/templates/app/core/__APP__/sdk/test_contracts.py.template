@@ -1,0 +1,171 @@
+"""Contract exporter and API diff (BE-API-032, CT-ERR-003)."""
+
+import copy
+import json
+import unittest
+from typing import Any
+
+from pydantic import BaseModel
+
+from @@APP@@.sdk.contracts import breaking_changes, snapshot
+
+
+class Inner(BaseModel):
+    code: str
+
+
+class In(BaseModel):
+    name: str
+    note: str | None = None
+
+
+class Out(BaseModel):
+    id: int
+    inner: Inner
+
+
+def method(
+    input: type[BaseModel] | None = In,
+    output: type[BaseModel] | None = Out,
+    **extra: Any,
+) -> dict[str, Any]:
+    return {
+        "surface": "portal",
+        "methods": ["GET", "POST"],
+        "input": None if input is None else input.model_json_schema(mode="validation"),
+        "output": None if output is None else output.model_json_schema(mode="serialization"),
+        "deprecated_since": None,
+    } | extra
+
+
+def contract(**methods: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "methods": methods,
+        "integration": {},
+        "errors": {
+            "codes": {
+                "hr.leave.overlap": {
+                    "status": 409,
+                    "message": "Overlaps {start}",
+                    "params": {"start": "string"},
+                    "deprecated": False,
+                }
+            },
+            "generic": {},
+        },
+    }
+
+
+class TestContracts(unittest.TestCase):
+    def setUp(self) -> None:
+        self.old = contract(**{"hr.leave.api.get": method()})
+
+    def changed(self, edit: Any) -> list[str]:
+        new = copy.deepcopy(self.old)
+        edit(new)
+        return breaking_changes(self.old, new)
+
+    def test_be_api_032_the_snapshot_holds_cores_methods_and_codes(self) -> None:
+        # The account's endpoints: framework, in every core app (the sign-in ones are the
+        # project's).
+        found = snapshot("@@APP@@")
+        set_language = found["methods"]["@@APP@@.account.api.set_language"]
+        self.assertEqual((set_language["surface"], set_language["methods"]), ("portal", ["POST"]))
+        self.assertEqual(set_language["input"]["required"], ["code"])
+        self.assertIn("core.internal", found["errors"]["codes"])
+        self.assertEqual(found["integration"], {})
+
+    def test_ct_gen_004_the_snapshot_is_deterministic(self) -> None:
+        first = json.dumps(snapshot("@@APP@@"), sort_keys=True)
+        self.assertEqual(json.dumps(snapshot("@@APP@@"), sort_keys=True), first)
+
+    def test_be_api_032_the_same_contract_has_no_breaking_change(self) -> None:
+        self.assertEqual(breaking_changes(self.old, copy.deepcopy(self.old)), [])
+
+    def test_be_api_002_additions_are_free(self) -> None:
+        class In2(In):
+            extra: int = 0
+
+        class Out2(Out):
+            more: str
+
+        def edit(c: dict[str, Any]) -> None:
+            c["methods"]["hr.leave.api.get"] = method(In2, Out2)
+            c["methods"]["hr.leave.api.get_v2"] = method()
+            c["errors"]["codes"]["hr.leave.closed"] = {
+                "status": 409,
+                "message": "Closed",
+                "params": {},
+                "deprecated": False,
+            }
+
+        self.assertEqual(self.changed(edit), [])
+
+    def test_be_api_002_removing_a_method_needs_its_deprecation_first(self) -> None:
+        self.assertEqual(
+            self.changed(lambda c: c["methods"].clear()),
+            ["hr.leave.api.get: removed without being deprecated first"],
+        )
+        self.old["methods"]["hr.leave.api.get"]["deprecated_since"] = "1.2.0"
+        self.assertEqual(self.changed(lambda c: c["methods"].clear()), [])
+
+    def test_be_api_015_integration_endpoints_never_break(self) -> None:
+        self.old["integration"] = {"hr.leave.integration.v1.get": method(deprecated_since="1.2")}
+        self.assertEqual(
+            self.changed(lambda c: c["integration"].clear()),
+            ["hr.leave.integration.v1.get: removed without being deprecated first"],
+        )
+
+    def test_be_api_032_input_fields_removed_or_newly_required_break(self) -> None:
+        class Renamed(BaseModel):
+            full_name: str
+            note: str
+
+        found = self.changed(
+            lambda c: c["methods"]["hr.leave.api.get"].update(method(Renamed, Out))
+        )
+        self.assertEqual(
+            found,
+            [
+                "hr.leave.api.get.input.name: removed",
+                "hr.leave.api.get.input.note: changed",
+                "hr.leave.api.get.input.full_name: now required",
+                "hr.leave.api.get.input.note: now required",
+            ],
+        )
+
+    def test_be_api_032_output_fields_removed_or_changed_break(self) -> None:
+        class OtherInner(BaseModel):
+            code: int
+
+        class Out2(BaseModel):
+            inner: OtherInner
+
+        found = self.changed(lambda c: c["methods"]["hr.leave.api.get"].update(method(In, Out2)))
+        self.assertEqual(
+            found,
+            ["hr.leave.api.get.output.id: removed", "hr.leave.api.get.output.inner.code: changed"],
+        )
+
+    def test_be_api_032_dropping_get_breaks(self) -> None:
+        found = self.changed(lambda c: c["methods"]["hr.leave.api.get"].update(methods=["POST"]))
+        self.assertEqual(found, ["hr.leave.api.get: no longer answers GET"])
+
+    def test_ct_err_003_codes_are_append_only(self) -> None:
+        def codes(c: dict[str, Any]) -> dict[str, Any]:
+            found: dict[str, Any] = c["errors"]["codes"]
+            return found
+
+        self.assertEqual(
+            self.changed(lambda c: codes(c).clear()),
+            ["hr.leave.overlap: removed without being deprecated first (CT-ERR-003)"],
+        )
+        self.assertEqual(
+            self.changed(lambda c: codes(c)["hr.leave.overlap"].update(params={})),
+            ["hr.leave.overlap: params changed (CT-ERR-003)"],
+        )
+        self.assertEqual(
+            self.changed(lambda c: codes(c)["hr.leave.overlap"].update(message="Clash")), []
+        )
+        codes(self.old)["hr.leave.overlap"]["deprecated"] = True
+        self.assertEqual(self.changed(lambda c: codes(c).clear()), [])

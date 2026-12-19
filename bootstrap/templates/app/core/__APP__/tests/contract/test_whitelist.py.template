@@ -1,0 +1,50 @@
+"""Contract test `whitelist` (guide 403): every whitelisted method of the platform's apps goes
+through an sdk decorator, and guests reach only the methods meant for them."""
+
+from collections.abc import Callable
+from typing import Any
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.tests.contract.apps import is_test, modules, platform_apps
+
+# Modules whose methods guests may call (BE-API-020, BE-API-022): core's auth endpoints and,
+# once a site app exists, its `<site-app>.api.public`.
+GUEST_MODULES = frozenset({"@@APP@@.auth.api"})
+
+
+def whitelisted() -> list[Callable[..., Any]]:
+    """The whitelisted functions of the platform's apps, every module imported first; the
+    samples test modules declare are left out."""
+    apps = platform_apps()
+    for app in apps:
+        modules(app)
+    return sorted(
+        (
+            fn
+            for fn in frappe.whitelisted
+            if fn.__module__.split(".", 1)[0] in apps and not is_test(fn.__module__)
+        ),
+        key=lambda fn: f"{fn.__module__}.{fn.__qualname__}",
+    )
+
+
+def path(fn: Callable[..., Any]) -> str:
+    return f"{fn.__module__}.{fn.__qualname__}"
+
+
+class TestWhitelist(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_sdk_002_every_whitelisted_method_uses_an_sdk_decorator(self) -> None:
+        methods = whitelisted()
+        self.assertTrue(methods, "no whitelisted method found: the scan is broken")
+        bare = [path(fn) for fn in methods if getattr(fn, "platform_api", None) is None]
+        self.assertEqual(bare, [], "use sdk.api.portal_api or guest_api, not frappe.whitelist")
+
+    def test_be_api_020_guests_reach_only_the_guest_modules(self) -> None:
+        guest = [fn for fn in whitelisted() if fn in frappe.guest_methods]
+        self.assertEqual([path(fn) for fn in guest if fn.__module__ not in GUEST_MODULES], [])
+        # And a guest method is one the sdk declared for guests, never a portal one.
+        self.assertEqual(
+            [path(fn) for fn in guest if getattr(fn, "platform_api", None) != "guest"], []
+        )

@@ -1,0 +1,65 @@
+"""Install-time checks on other apps (guide 11).
+
+`SYS-DEP-002`: every app declares the core sdk versions it supports
+(`core_sdk_version = ">=0.1,<0.2"` in its hooks.py) and core refuses to install it outside
+that range. Frappe itself and the apps in `EXEMPT_APPS` (third-party Frappe apps that know
+nothing of the platform) are let through.
+"""
+
+from __future__ import annotations
+
+import frappe
+from packaging.specifiers import (  # type: ignore[import-not-found]  # packaging comes with Frappe
+    InvalidSpecifier,
+    SpecifierSet,
+)
+from packaging.version import Version  # type: ignore[import-not-found]  # packaging comes with Frappe
+
+from @@APP@@.sdk.logging import get_logger
+
+_log = get_logger("@@APP@@.install")
+
+CORE_APP = "@@APP@@"
+
+# Third-party Frappe apps allowed without `core_sdk_version`. Empty: none is used yet.
+EXEMPT_APPS: frozenset[str] = frozenset()
+
+
+class IncompatibleApp(Exception):
+    """An app's `core_sdk_version` is missing, malformed, or excludes core's sdk version."""
+
+
+def core_sdk_version() -> Version:
+    """The sdk version core provides: `core_sdk_version` in core's hooks.py."""
+    return Version(frappe.get_hooks("core_sdk_version", app_name=CORE_APP)[-1])
+
+
+def check_core_sdk_version(app: str, declared: list[str] | None = None) -> None:
+    """Refuse APP unless its `core_sdk_version` range holds core's sdk version.
+
+    DECLARED: the app's `core_sdk_version` hook values (read from its hooks.py when None).
+    """
+    if app in {"frappe", CORE_APP} | EXEMPT_APPS:
+        return
+    if declared is None:
+        declared = frappe.get_hooks("core_sdk_version", app_name=app)
+    provided = core_sdk_version()
+    if not declared:
+        reason = "does not declare core_sdk_version in its hooks.py"
+    else:
+        spec = declared[-1]
+        try:
+            supported = provided in SpecifierSet(spec)
+        except InvalidSpecifier:
+            reason = f"declares core_sdk_version {spec!r}, which is not a version range"
+        else:
+            if supported:
+                return
+            reason = f"supports core sdk {spec}, and core provides {provided}"
+    _log.warning("app_install_refused", app=app, reason=reason)
+    raise IncompatibleApp(f"{app} cannot be installed: it {reason} (SYS-DEP-002)")
+
+
+def before_app_install(app: str) -> None:
+    """`before_app_install` hook: runs before Frappe installs any app on a site with core."""
+    check_core_sdk_version(app)

@@ -1,0 +1,227 @@
+"""Contract exporter and API diff (guide 204 BE-API-032, guide 30 CT-ERR-003).
+
+    python -m @@APP@@.sdk.contracts export <app> <file>
+    python -m @@APP@@.sdk.contracts diff <old file> <new file>
+
+`export` imports the app's API modules (`api.py`, `api/`, `integration/`) and writes,
+deterministically (CT-GEN-004), one JSON snapshot of what its clients rely on:
+
+- `methods`: every method declared with `portal_api` or `guest_api`: surface, HTTP methods,
+  input and output JSON schemas, `deprecated_since`;
+- `integration`: the integration endpoints (none until `integration_api` exists);
+- `errors`: the app's error catalog, as `errors.catalog.json` states it.
+
+`diff` compares the snapshot of the last release with the current one and fails on a
+breaking change (BE-API-032):
+
+- a portal or guest method removed, unless it was deprecated (the flagged way, BE-API-002);
+  an HTTP method or the surface dropped; an input field removed or newly required; an output
+  field removed or no longer always present; any other change to a field's schema;
+- any such change to an integration endpoint, deprecated or not (BE-API-015: a new version);
+- an error code removed unless it was deprecated, or its status or params changed (CT-ERR-003).
+
+New methods, new optional input fields, new output fields and new codes are additive.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import pkgutil
+import sys
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from @@APP@@.sdk.api import contracts
+from @@APP@@.sdk.errors_export import app_codes, describe_codes
+
+GENERATOR = "@@APP@@.sdk.contracts"
+FILE = "contracts.json"
+# Schema keys that document a field without changing what a client may send or receive.
+_DOCUMENTATION = frozenset({"title", "description", "examples", "default"})
+
+
+# --- export ---------------------------------------------------------------------------------
+
+
+def _is_api_module(name: str) -> bool:
+    parts = name.split(".")
+    if "tests" in parts or parts[-1].startswith("test_"):
+        return False
+    return "api" in parts[1:] or "integration" in parts[1:]
+
+
+def _import_api_modules(app: str) -> None:
+    root = Path(importlib.import_module(app).__file__ or "").parent
+    for info in pkgutil.walk_packages([str(root)], prefix=f"{app}."):
+        if ".node_modules" not in info.name and _is_api_module(info.name):
+            importlib.import_module(info.name)
+
+
+def _schema(model: type[BaseModel] | None, mode: str) -> dict[str, Any] | None:
+    return None if model is None else model.model_json_schema(mode=mode)  # type: ignore[arg-type]
+
+
+def snapshot(app: str) -> dict[str, Any]:
+    """APP's contract snapshot (see the module docstring)."""
+    _import_api_modules(app)
+    methods = {
+        path: {
+            "surface": c.surface,
+            "methods": list(c.methods),
+            "input": _schema(c.input, "validation"),
+            "output": _schema(c.output, "serialization"),
+            "deprecated_since": c.deprecated_since,
+        }
+        for path, c in sorted(contracts.items())
+        if path.split(".", 1)[0] == app
+    }
+    _, codes, generic = app_codes(app)
+    return {
+        "//": f"GENERATED — do not edit; the API contract of {app}; generator: {GENERATOR}",
+        "methods": methods,
+        "integration": {},
+        "errors": {"codes": describe_codes(codes), "generic": generic},
+    }
+
+
+def export(app: str, out: Path) -> None:
+    out.write_text(json.dumps(snapshot(app), indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+# --- diff -----------------------------------------------------------------------------------
+
+
+def _resolve(schema: Any, defs: dict[str, Any], seen: frozenset[str] = frozenset()) -> Any:
+    """SCHEMA with its `$ref`s to DEFS inlined (a model used inside itself stays a `$ref`)."""
+    if isinstance(schema, list):
+        return [_resolve(item, defs, seen) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    ref = schema.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/$defs/"):
+        name = ref.removeprefix("#/$defs/")
+        if name in seen or name not in defs:
+            return {"$ref": ref}
+        return _resolve(defs[name], defs, seen | {name})
+    return {k: _resolve(v, defs, seen) for k, v in schema.items() if k != "$defs"}
+
+
+def _significant(schema: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in schema.items() if k not in _DOCUMENTATION}
+
+
+def _compare(old: Any, new: Any, direction: str, where: str, found: list[str]) -> None:
+    """Breaking differences from OLD to NEW of one schema, read as DIRECTION (input/output)."""
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        if old != new:
+            found.append(f"{where}: changed")
+        return
+    if "properties" in old and "properties" in new:
+        old_props, new_props = old["properties"], new["properties"]
+        old_required, new_required = set(old.get("required", [])), set(new.get("required", []))
+        for name in sorted(old_props):
+            if name not in new_props:
+                found.append(f"{where}.{name}: removed")
+            else:
+                _compare(old_props[name], new_props[name], direction, f"{where}.{name}", found)
+        if direction == "input":
+            added = new_required - old_required
+            found += [f"{where}.{name}: now required" for name in sorted(added)]
+        else:
+            dropped = (old_required - new_required) & set(new_props)  # removed: reported above
+            found += [f"{where}.{name}: no longer always present" for name in sorted(dropped)]
+        rest = ("properties", "required")
+        old, new = (
+            {k: v for k, v in old.items() if k not in rest},
+            {k: v for k, v in new.items() if k not in rest},
+        )
+    if "items" in old and "items" in new:
+        _compare(old["items"], new["items"], direction, f"{where}[]", found)
+        old = {k: v for k, v in old.items() if k != "items"}
+        new = {k: v for k, v in new.items() if k != "items"}
+    if _significant(old) != _significant(new):
+        found.append(f"{where}: changed")
+
+
+def _io(old: dict[str, Any] | None, new: dict[str, Any] | None) -> tuple[Any, Any]:
+    return (
+        _resolve(old, (old or {}).get("$defs", {})),
+        _resolve(new, (new or {}).get("$defs", {})),
+    )
+
+
+def _compare_methods(
+    old: dict[str, Any], new: dict[str, Any], *, flagged_removal: bool, found: list[str]
+) -> None:
+    for path, before in sorted(old.items()):
+        after = new.get(path)
+        if after is None:
+            if not (flagged_removal and before.get("deprecated_since")):
+                found.append(f"{path}: removed without being deprecated first")
+            continue
+        if before["surface"] != after["surface"]:
+            found.append(f"{path}: surface {before['surface']} became {after['surface']}")
+        dropped = sorted(set(before["methods"]) - set(after["methods"]))
+        if dropped:
+            found.append(f"{path}: no longer answers {', '.join(dropped)}")
+        old_in, new_in = _io(before["input"], after["input"])
+        if old_in is not None and new_in is None:
+            found.append(f"{path}: takes no input any more")
+        elif old_in is None and new_in is not None:
+            found += [f"{path}.input.{n}: now required" for n in sorted(new_in.get("required", []))]
+        elif old_in is not None:
+            _compare(old_in, new_in, "input", f"{path}.input", found)
+        old_out, new_out = _io(before["output"], after["output"])
+        if old_out is not None and new_out is None:
+            found.append(f"{path}: returns nothing any more")
+        elif old_out is not None:
+            _compare(old_out, new_out, "output", f"{path}.output", found)
+
+
+def _compare_errors(old: dict[str, Any], new: dict[str, Any], found: list[str]) -> None:
+    for code, before in sorted(old.get("codes", {}).items()):
+        after = new.get("codes", {}).get(code)
+        if after is None:
+            if not before.get("deprecated"):
+                found.append(f"{code}: removed without being deprecated first (CT-ERR-003)")
+            continue
+        if before["status"] != after["status"]:
+            found.append(f"{code}: status {before['status']} became {after['status']}")
+        if before["params"] != after["params"]:
+            found.append(f"{code}: params changed (CT-ERR-003)")
+
+
+def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """Every breaking change from the OLD snapshot to the NEW one (see the module docstring)."""
+    found: list[str] = []
+    _compare_methods(
+        old.get("methods", {}), new.get("methods", {}), flagged_removal=True, found=found
+    )
+    _compare_methods(
+        old.get("integration", {}), new.get("integration", {}), flagged_removal=False, found=found
+    )
+    _compare_errors(old.get("errors", {}), new.get("errors", {}), found)
+    return found
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[0] == "export":
+        export(argv[1], Path(argv[2]))
+        return 0
+    if len(argv) == 3 and argv[0] == "diff":
+        old, new = (json.loads(Path(p).read_text(encoding="utf-8")) for p in argv[1:])
+        found = breaking_changes(old, new)
+        for change in found:
+            print(f"breaking: {change}", file=sys.stderr)
+        if not found:
+            print("api-diff: no breaking change")
+        return 1 if found else 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

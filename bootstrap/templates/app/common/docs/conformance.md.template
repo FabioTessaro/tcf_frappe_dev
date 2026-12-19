@@ -13,8 +13,6 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 @@IF IS_CORE@@
 | CT-ERR-003 | The error catalog is part of `contracts.json`; `just api-diff` is inactive until a release tag holds it (ADR 0001) | The first release tag |
 | BE-SDK-002, BE-SDK-020 | The sdk has `api` (portal and guest), `errors`, `settings`, `audit`, `logging`, `testing`, `boot`, `roles`, `preferences`, `apps`; not `integration_api`, pagination, capabilities, party, realtime, jobs, files, esign, classification, records (guide 202) | Each module exists as its first user needs it |
-| CT-ERR-004, guide 403 | Codes are checked unique on import, not in CI; the backend contract tests (`whitelist`, `error_catalog`, `hooks_schema`, `permissions`) do not exist | The backend contract tests exist |
-| SYS-DEP-002 | Core does not refuse to install an app outside its `core_sdk_version` range | The install check exists |
 | CT-BOOT-001 | Boot data has no `parties`, `capabilities` or portal-safe `settings` | The party model, capabilities and branding settings exist |
 | FE-SHELL-010, 011, BE-API-022 | No sign-in pages: `login` hands over to Frappe's `/login`; no forgot-password or set-password page (README, "Building this core") | The project's sign-in pages exist |
 | CT-REG-001, 002 | No app-list method; the home page is blank (`sdk/apps.py` reads the `portal_apps` hook) | The launcher is built |
@@ -23,9 +21,7 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | SEC-AUD-001, 002 | Captured: login, failed login, logout, business actions (`sdk.audit`), Core Settings, deploys. Not yet: data changes on audited doctypes, other configuration changes, MFA, API key, session expiry and permission-denial events, reads of controlled data | The first business doctype; each event source as it is built |
 | SEC-AUD-005, 006, 011, 020 | No archive copy or signed checkpoints, no daily verification job (`audit.service.verify` exists), no Auditor reports, no anomaly alerts | The audit-archive storage class, the security incident doctype, the Auditor reports |
 | SEC-MOD-020 | Integration service accounts are guarded like other Website Users; the integration router does not exist | The integration router exists |
-| DOM-SET-002 | No lint rule forbids `get_single_value` outside `*/interface/settings.py` | The custom lint check exists |
 | CT-GEN-001, guide 31 | No role constants exporter; error messages of other apps are not exported yet | The first app role constant the portal needs; the second app with error codes |
-| FE-STR-002 | No check covers the slice layout | The structure contract test exists |
 | TST-STR-004, TST-E2E-001, TST-DATA-002, 004 | The core journeys (guide 404) have no spec besides the guest's way to sign in (`portal.spec.ts`); no seeds | The pages they exercise exist |
 | BE-API-034, 035 | No list endpoint yet, and no `sdk.pagination.ListQuery` | The first list endpoint, with `sdk.pagination` |
 | SEC-OBS-003, 006, 007 | No staging or production deployment yet: `frappe.monitor` is not switched on, logs are not shipped to a central store, and there are no health checks | The first deployment (reference deployment, guide 90) |
@@ -59,10 +55,13 @@ below is empty and CI passes (`FND-CONF-006`); until then it stays out of
 | SYS-ACC-002, 003, 006, SEC-MOD-020, 021, BE-STR-007 | `www/portal.py`; request guard in `@@APP@@_shared/requests.py`, wired in `hooks.py` (ADR 0003) |
 | SYS-LIFE-001, 004, CT-BOOT-003, 004, SEC-BASE-007 | `@@APP@@_shared/requests.py` (trace id, `X-Build-Id`, security headers); `build_id`, `available_languages`, `app_boot` in `sdk/boot.py` |
 | SEC-AUD-003, 004, 007, DEL-CD-003 | `@@APP@@/audit/` (Audit Event, Audit Stream, hash chain, immutable records, Auditor role); `@@APP@@/sdk/audit.py` (`audit`, `configuration_change`, `record_deploy`) |
-| DOM-SET-001, 002, 006 | Core Settings in `@@APP@@_shared/`; `@@APP@@/sdk/settings.py`, `@@APP@@/interface/settings.py`; changes audited |
+| DOM-SET-001, 002, 006 | Core Settings in `@@APP@@_shared/`; `@@APP@@/sdk/settings.py`, `@@APP@@/interface/settings.py`; changes audited. Direct reads (`frappe.db.get_single_value`, `frappe.get_single`) outside `*/interface/settings.py` and tests fail `just lint` (Ruff TID251, shared `ruff.toml`) |
 | SEC-OBS-001, 002, 004, 005, 012, TST-BE-004 | `@@APP@@/sdk/logging.py` (one JSON line per event, `platform_log_level`); `core.internal` to the Error Log with its trace id; `sdk.testing.captured_log` |
 | BE-DATA-005, TST-DATA-006 | `@@APP@@/sdk/testing.py` (`run_seeds`: every installed app's `<feature>/seed.py`, test sites only) |
 | BE-INT-001, BE-STR-008 | `@@APP@@/interface/`; `@@APP@@/public/` holds only build outputs (`@@APP@@_shared/tests/test_structure.py`) |
+| SYS-DEP-002 | `@@APP@@_shared/install.py` (`before_app_install`): an app without `core_sdk_version`, with a malformed one or outside its range is refused; Frappe and `EXEMPT_APPS` (empty) are not checked |
+| CT-ERR-004, guide 403 (backend contract tests) | `@@APP@@/tests/contract/` on the full site: `whitelist`, `hooks_schema`, `error_catalog`, `permissions`. The Party-field check of `permissions` is skipped until the party model exists (SEC-MOD-002) |
+| FE-STR-002 | `frontend/tests/contract/slices.test.ts`: every feature of `src/platform/` and of each feature app's `features/` holds only the slice's folders and files, has its `index.ts`, and has `routes.ts` when it has views |
 | FE-STR-009, 010 | Non-visual shared behaviour in `src/shared/composables/`; `vue/no-mutating-props` (`eslint.shared.js`) |
 @@ENDIF IS_CORE@@
 @@IF IS_FEATURE@@

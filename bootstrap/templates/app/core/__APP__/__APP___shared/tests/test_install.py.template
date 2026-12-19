@@ -1,0 +1,47 @@
+"""Install-time checks on other apps (guide 11)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.sdk.testing import captured_log
+from @@APP@@.@@APP@@_shared import install
+from @@APP@@.@@APP@@_shared.install import IncompatibleApp, check_core_sdk_version
+
+
+class TestCoreSdkVersionCheck(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sys_dep_002_core_provides_the_version_in_its_hooks(self) -> None:
+        self.assertEqual(
+            str(install.core_sdk_version()),
+            frappe.get_hooks("core_sdk_version", app_name="@@APP@@")[-1],
+        )
+
+    def test_sys_dep_002_an_app_inside_the_range_installs(self) -> None:
+        version = install.core_sdk_version()
+        check_core_sdk_version("hr", [f">={version.major}.{version.minor},<{version.major + 1}"])
+
+    def test_sys_dep_002_an_app_outside_the_range_is_refused(self) -> None:
+        version = install.core_sdk_version()
+        with (
+            captured_log("@@APP@@.install") as lines,
+            self.assertRaisesRegex(IncompatibleApp, r"hr cannot be installed.*SYS-DEP-002"),
+        ):
+            check_core_sdk_version("hr", [f">={version.major + 1}.0"])
+        self.assertEqual([(x["event"], x["app"]) for x in lines], [("app_install_refused", "hr")])
+
+    def test_sys_dep_002_an_app_without_a_range_is_refused(self) -> None:
+        with self.assertRaisesRegex(IncompatibleApp, "does not declare core_sdk_version"):
+            check_core_sdk_version("hr", [])
+
+    def test_sys_dep_002_a_malformed_range_is_refused(self) -> None:
+        with self.assertRaisesRegex(IncompatibleApp, "not a version range"):
+            check_core_sdk_version("hr", ["0.1 or later"])
+
+    def test_sys_dep_002_frappe_and_core_are_not_checked(self) -> None:
+        check_core_sdk_version("frappe", [])
+        check_core_sdk_version("@@APP@@", [])
+
+    def test_sys_dep_002_core_checks_every_app_install(self) -> None:
+        self.assertIn(
+            "@@APP@@.@@APP@@_shared.install.before_app_install",
+            frappe.get_hooks("before_app_install"),
+        )

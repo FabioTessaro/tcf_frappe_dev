@@ -1,0 +1,48 @@
+"""The platform's apps on the test site, for the backend contract tests (guide 403)."""
+
+from __future__ import annotations
+
+import importlib
+import pkgutil
+from pathlib import Path
+from types import ModuleType
+
+import frappe
+
+from @@APP@@.@@APP@@_shared.install import CORE_APP, EXEMPT_APPS
+
+
+def platform_apps() -> list[str]:
+    """The installed apps the guide applies to: all but Frappe and the exempt third-party apps."""
+    return [a for a in frappe.get_installed_apps() if a != "frappe" and a not in EXEMPT_APPS]
+
+
+def feature_apps() -> list[str]:
+    """The platform's apps other than core."""
+    return [a for a in platform_apps() if a != CORE_APP]
+
+
+def app_root(app: str) -> Path:
+    """The app's Python package folder."""
+    return Path(importlib.import_module(app).__file__ or "").parent
+
+
+def is_test(name: str) -> bool:
+    """Whether the dotted module NAME is a test module: its samples are not the app's."""
+    parts = name.split(".")
+    return "tests" in parts or parts[-1].startswith("test_")
+
+
+def modules(app: str) -> list[ModuleType]:
+    """Every module of APP but its tests, imported: what a request could load."""
+    found = [importlib.import_module(app)]
+    for info in pkgutil.walk_packages([str(app_root(app))], prefix=f"{app}."):
+        if is_test(info.name) or ".node_modules" in info.name:
+            continue
+        found.append(importlib.import_module(info.name))
+    return found
+
+
+def owning_app(module: str) -> str:
+    """The app a dotted module path belongs to."""
+    return module.split(".", 1)[0]

@@ -88,7 +88,9 @@ class TestApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
         self.assertIn(echo, frappe.whitelisted)
         self.assertNotIn(echo, frappe.guest_methods)
         self.assertIn(ping, frappe.guest_methods)
-        self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[managers_only], ["POST"])
+        self.assertEqual(
+            list(frappe.allowed_http_methods_for_whitelisted_func[managers_only]), ["POST"]
+        )
         self.assertEqual(registry["@@APP@@.sdk.test_api.echo"], "portal")
         self.assertEqual(registry["@@APP@@.sdk.test_api.ping"], "guest")
         with self.set_user("Guest"):

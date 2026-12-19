@@ -27,7 +27,9 @@ GENERATOR = "@@APP@@.sdk.errors_export"
 _TS_TYPES = {"integer": "number", "number": "number", "string": "string", "boolean": "boolean"}
 
 
-def export(app: str, out: Path) -> None:
+def app_codes(app: str) -> tuple[list[Path], dict[str, ErrorCode], dict[str, str]]:
+    """APP's error catalog: its errors.py files, the codes they declare (the core app also
+    has the core codes) and the generic message of each of its namespaces."""
     package = importlib.import_module(app)
     root = Path(package.__file__ or "").parent
     sources = sorted(p for p in root.rglob("errors.py") if "node_modules" not in p.parts)
@@ -38,13 +40,24 @@ def export(app: str, out: Path) -> None:
     codes = {name: code for name, code in declared_codes().items() if _module_of(name) in modules}
     namespaces = {code.namespace for code in codes.values()}
     generic = {ns: msg for ns, msg in generic_messages().items() if ns in namespaces}
+    return sources, codes, generic
+
+
+def describe_codes(codes: dict[str, ErrorCode]) -> dict[str, dict[str, Any]]:
+    """Each code as the catalog JSON states it: status, message, params, deprecated."""
+    return {name: _describe(code) for name, code in codes.items()}
+
+
+def export(app: str, out: Path) -> None:
+    root = Path(importlib.import_module(app).__file__ or "").parent
+    sources, codes, generic = app_codes(app)
     source = ", ".join(sorted(str(s.relative_to(root.parent)) for s in sources))
     header = f"GENERATED — do not edit; source: {source}; generator: {GENERATOR}"
 
     out.mkdir(parents=True, exist_ok=True)
     catalog = {
         "//": header,
-        "codes": {name: _describe(code) for name, code in codes.items()},
+        "codes": describe_codes(codes),
         "generic": generic,
     }
     (out / "errors.catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")

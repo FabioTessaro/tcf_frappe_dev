@@ -1,0 +1,83 @@
+"""Contract test `error_catalog` (guide 403): codes unique, raised codes declared, declared
+codes translated, across every platform app (guide 30)."""
+
+import ast
+import inspect
+from pathlib import Path
+
+from babel.messages.pofile import read_po  # type: ignore[import-not-found]  # comes with Frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.account.constants import PORTAL_LANGUAGES
+from @@APP@@.sdk import errors
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+from @@APP@@.tests.contract.apps import app_root, is_test, modules, owning_app, platform_apps
+
+
+def load_catalogs() -> None:
+    """Import every module of every platform app: each catalog registers its codes, and a
+    code declared twice fails the import (CT-ERR-004)."""
+    for app in platform_apps():
+        modules(app)
+
+
+def translations(app: str, language: str) -> set[str]:
+    """The messages APP's .po file translates into LANGUAGE (none when the file is missing)."""
+    po = app_root(app) / "locale" / f"{language}.po"
+    if not po.is_file():
+        return set()
+    with po.open("rb") as handle:
+        return {str(m.id) for m in read_po(handle) if m.id and m.string}
+
+
+class TestErrorCatalog(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_ct_err_004_codes_are_unique(self) -> None:
+        load_catalogs()  # raises TypeError on a code declared by two catalogs
+        owners = [owner for _, owner in errors._CODES.values()]
+        self.assertTrue(owners, "no code registered: the scan is broken")
+        codes = [code.code for code, _ in errors._CODES.values()]
+        self.assertEqual(len(codes), len(set(codes)))
+
+    def test_ct_err_005_raised_codes_are_declared(self) -> None:
+        # Every `<Catalog>.<NAME>` a module uses is a code its catalog declares.
+        unknown, checked = [], 0
+        for app in platform_apps():
+            for module in modules(app):
+                source = Path(inspect.getfile(module))
+                tree = ast.parse(source.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if not (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)):
+                        continue
+                    catalog = vars(module).get(node.value.id)
+                    if not (isinstance(catalog, type) and issubclass(catalog, ErrorCatalog)):
+                        continue
+                    if not node.attr.isupper():
+                        continue
+                    checked += 1
+                    if not isinstance(getattr(catalog, node.attr, None), ErrorCode):
+                        where = f"{module.__name__}:{node.lineno}"
+                        unknown.append(f"{where} {catalog.__name__}.{node.attr}")
+        self.assertTrue(checked, "no catalog code used: the scan is broken")
+        self.assertEqual(unknown, [])
+
+    def test_be_i18n_002_declared_codes_are_translated(self) -> None:
+        load_catalogs()
+        # Messages each app must translate: its codes' messages and its namespaces' generic ones.
+        messages: dict[str, set[str]] = {}
+        namespaces: dict[str, str] = {}
+        for code, owner in errors._CODES.values():
+            if is_test(owner.rsplit(".", 1)[0]):
+                continue  # samples of the sdk's own tests
+            app = owning_app(owner)
+            messages.setdefault(app, set()).add(code.message)
+            namespaces[code.namespace] = app
+        for namespace, generic in errors.generic_messages().items():
+            if namespace in namespaces:
+                messages[namespaces[namespace]].add(generic)
+        for app in platform_apps():
+            for language in PORTAL_LANGUAGES:
+                if language == "en":
+                    continue
+                with self.subTest(app=app, language=language):
+                    missing = messages.get(app, set()) - translations(app, language)
+                    self.assertEqual(sorted(missing), [])

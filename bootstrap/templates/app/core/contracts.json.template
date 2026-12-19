@@ -1,0 +1,170 @@
+{
+  "//": "GENERATED — do not edit; the API contract of @@APP@@; generator: @@APP@@.sdk.contracts",
+  "errors": {
+    "codes": {
+      "core.account.language_unavailable": {
+        "deprecated": false,
+        "message": "This language is not available.",
+        "params": {},
+        "status": 422
+      },
+      "core.account.preference_invalid": {
+        "deprecated": false,
+        "message": "Your settings could not be saved.",
+        "params": {},
+        "status": 422
+      },
+      "core.audit.immutable": {
+        "deprecated": false,
+        "message": "Audit events cannot be changed or deleted.",
+        "params": {},
+        "status": 403
+      },
+      "core.conflict": {
+        "deprecated": false,
+        "message": "Someone else changed this record. Reload it and try again.",
+        "params": {},
+        "status": 409
+      },
+      "core.field.invalid_choice": {
+        "deprecated": false,
+        "message": "Choose one of the options.",
+        "params": {},
+        "status": 422
+      },
+      "core.field.invalid_format": {
+        "deprecated": false,
+        "message": "This value is not valid.",
+        "params": {},
+        "status": 422
+      },
+      "core.field.required": {
+        "deprecated": false,
+        "message": "This field is required.",
+        "params": {},
+        "status": 422
+      },
+      "core.field.too_large": {
+        "deprecated": false,
+        "message": "Use a value of at most {limit}.",
+        "params": {
+          "limit": "number"
+        },
+        "status": 422
+      },
+      "core.field.too_long": {
+        "deprecated": false,
+        "message": "Use at most {limit} characters.",
+        "params": {
+          "limit": "integer"
+        },
+        "status": 422
+      },
+      "core.field.too_short": {
+        "deprecated": false,
+        "message": "Use at least {limit} characters.",
+        "params": {
+          "limit": "integer"
+        },
+        "status": 422
+      },
+      "core.field.too_small": {
+        "deprecated": false,
+        "message": "Use a value of at least {limit}.",
+        "params": {
+          "limit": "number"
+        },
+        "status": 422
+      },
+      "core.forbidden": {
+        "deprecated": false,
+        "message": "You are not allowed to do this.",
+        "params": {},
+        "status": 403
+      },
+      "core.internal": {
+        "deprecated": false,
+        "message": "Something went wrong. Try again later.",
+        "params": {},
+        "status": 500
+      },
+      "core.not_found": {
+        "deprecated": false,
+        "message": "This record does not exist or you cannot see it.",
+        "params": {},
+        "status": 404
+      },
+      "core.rate_limited": {
+        "deprecated": false,
+        "message": "Too many requests. Try again in {retry_after} seconds.",
+        "params": {
+          "retry_after": "integer"
+        },
+        "status": 429
+      },
+      "core.session_expired": {
+        "deprecated": false,
+        "message": "Your session has expired. Sign in again.",
+        "params": {},
+        "status": 401
+      },
+      "core.validation_failed": {
+        "deprecated": false,
+        "message": "Some values are not valid.",
+        "params": {},
+        "status": 422
+      }
+    },
+    "generic": {
+      "core": "Something went wrong. Try again later.",
+      "core.account": "Your account could not be updated. Try again.",
+      "core.field": "This value is not valid."
+    }
+  },
+  "integration": {},
+  "methods": {
+    "@@APP@@.account.api.set_language": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "description": "Choose the language of your account.",
+        "properties": {
+          "code": {
+            "maxLength": 10,
+            "minLength": 2,
+            "pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": ["code"],
+        "title": "LanguageIn",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": null,
+      "surface": "portal"
+    },
+    "@@APP@@.account.api.set_preferences": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "description": "Preferences to store on your account; a null value removes one (FE-SDK-004).",
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "maxProperties": 50,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": ["values"],
+        "title": "PreferencesIn",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": null,
+      "surface": "portal"
+    }
+  }
+}

@@ -1,0 +1,148 @@
+"""Legal holds and retention classes (guide 304).
+
+`guard` is wired on every doctype (`doc_events["*"]`, validate and on_trash): a record a
+legal hold covers cannot be changed or deleted (SEC-REC-004), whatever the channel. It covers
+the doctypes core audits as business data and stored files, whose hold is also their record's.
+Active holds are few and change rarely: they are cached and the cache is cleared with every
+change of a hold.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import getdate
+
+from @@APP@@.records.constants import (
+    ACTIVE,
+    HOLDS_CACHE_KEY,
+    LEGAL_HOLD,
+    NEVER_HELD,
+    RETENTION_CLASS,
+    SCOPE_DOCTYPE,
+    SCOPE_PARTY,
+    SCOPE_RECORD,
+)
+from @@APP@@.records.errors import RecordsErrors
+
+FILE = "File"
+
+
+def active_holds() -> list[dict[str, Any]]:
+    """Every active hold: name, scope_type, reference_doctype, reference_name, party,
+    from_date, to_date (cached)."""
+    found: list[dict[str, Any]] = frappe.cache.get_value(HOLDS_CACHE_KEY, generator=_load)
+    return found
+
+
+def _load() -> list[dict[str, Any]]:
+    # perm-bypass: holds bind every user, whether or not they may read them.
+    rows = frappe.get_all(
+        LEGAL_HOLD,
+        filters={"status": ACTIVE},
+        fields=[
+            "name",
+            "scope_type",
+            "reference_doctype",
+            "reference_name",
+            "party",
+            "from_date",
+            "to_date",
+        ],
+    )
+    return [dict(row) for row in rows]
+
+
+def clear_cache() -> None:
+    frappe.cache.delete_value(HOLDS_CACHE_KEY)
+
+
+def holds_of(doctype: str, name: str, record: Any = None) -> list[str]:
+    """The active holds covering the record DOCTYPE NAME (RECORD: its document, when loaded)."""
+    holds = active_holds()
+    if not holds or doctype in NEVER_HELD:
+        return []
+    found = []
+    for hold in holds:
+        if hold["scope_type"] == SCOPE_RECORD:
+            if hold["reference_doctype"] == doctype and hold["reference_name"] == name:
+                found.append(hold["name"])
+        elif hold["scope_type"] == SCOPE_DOCTYPE:
+            if hold["reference_doctype"] == doctype and _created_within(
+                hold, doctype, name, record
+            ):
+                found.append(hold["name"])
+        elif hold["scope_type"] == SCOPE_PARTY and hold["party"] in _parties(doctype, name, record):
+            found.append(hold["name"])
+    return found
+
+
+def _created_within(hold: dict[str, Any], doctype: str, name: str, record: Any) -> bool:
+    if not hold["from_date"] and not hold["to_date"]:
+        return True
+    created = record.get("creation") if record is not None else None
+    created = created or frappe.db.get_value(doctype, name, "creation")
+    if not created:
+        return False
+    day = getdate(created)
+    if hold["from_date"] and day < getdate(hold["from_date"]):
+        return False
+    return not (hold["to_date"] and day > getdate(hold["to_date"]))
+
+
+def _parties(doctype: str, name: str, record: Any) -> set[str]:
+    from @@APP@@.sdk.party import scoped_doctypes
+
+    field = scoped_doctypes().get(doctype)
+    if doctype == "Party":
+        return {name}
+    if not field:
+        return set()
+    value = record.get(field) if record is not None else frappe.db.get_value(doctype, name, field)
+    return {value} if value else set()
+
+
+def on_hold(doc: Any) -> bool:
+    """Whether DOC, or for a File the record it is attached to, is under an active hold."""
+    if holds_of(doc.doctype, str(doc.name), doc):
+        return True
+    if doc.doctype == FILE and doc.get("attached_to_doctype") and doc.get("attached_to_name"):
+        return bool(holds_of(doc.attached_to_doctype, str(doc.attached_to_name)))
+    return False
+
+
+def guard(doc: Document, method: str | None = None) -> None:
+    """doc_events `validate` and `on_trash` of every doctype: refuse changing or deleting a
+    record under legal hold (SEC-REC-004). New records are never held; installs and migrations
+    (whose patches run before the hold doctype may exist) are not checked."""
+    if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+        return
+    if doc.doctype in NEVER_HELD or not active_holds():
+        return
+    if method == "validate" and doc.get_doc_before_save() is None:
+        return
+    if not _holdable(doc.doctype):
+        return
+    # The stored hold decides: a change cannot move a record out of a hold's scope.
+    stored = doc.get_doc_before_save() if method == "validate" else doc
+    if on_hold(stored or doc):
+        raise RecordsErrors.LEGAL_HOLD()
+
+
+def _holdable(doctype: str) -> bool:
+    from @@APP@@.audit.changes import kind_of
+
+    return doctype == FILE or kind_of(doctype) == "data"
+
+
+def retention_class(code: str) -> dict[str, Any] | None:
+    """The retention class CODE: label, retention_period, period_unit, trigger, disposition."""
+    row = frappe.db.get_value(
+        RETENTION_CLASS,
+        code,
+        ["code", "label", "retention_period", "period_unit", "trigger", "disposition"],
+        as_dict=True,
+    )
+    return dict(row) if row else None

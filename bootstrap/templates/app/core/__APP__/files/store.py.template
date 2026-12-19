@@ -1,0 +1,309 @@
+"""The object store (SeaweedFS through its S3 API, guide 208, guide 504).
+
+Two clients: one on the internal endpoint for the server's own traffic, one that only signs
+links, for the endpoint browsers reach (`seaweedfs_public_endpoint`; the internal one when it is
+not set). Buckets come from storage classes (`bucket`); a deployment maps classes to other
+buckets, or adds classes, in the site config (BE-FILE-020).
+"""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+from collections.abc import Iterator
+from datetime import datetime
+from typing import IO, Any
+
+import frappe
+
+from @@APP@@.files.constants import (
+    BUCKETS_CONFIG,
+    CREDENTIAL_CONFIG,
+    DEFAULT_BUCKETS,
+    ENDPOINT_CONFIG,
+    LINK_SECONDS,
+    PUBLIC_ENDPOINT_CONFIG,
+)
+from @@APP@@.files.errors import FileErrors
+
+READ_CHUNK = 1024 * 1024
+
+
+def configured() -> bool:
+    """Whether this site has an object store."""
+    conf = frappe.local.conf
+    return bool(conf.get(ENDPOINT_CONFIG) and all(conf.get(key) for key in CREDENTIAL_CONFIG))
+
+
+def storage_classes() -> dict[str, str]:
+    """Storage class → bucket: the reference table with the site's overrides and additions."""
+    found = dict(DEFAULT_BUCKETS)
+    extra = frappe.local.conf.get(BUCKETS_CONFIG) or {}
+    if isinstance(extra, dict):
+        found.update({str(k): str(v) for k, v in extra.items() if v})
+    return found
+
+
+def bucket(storage_class: str) -> str:
+    found = storage_classes().get(storage_class)
+    if not found:
+        raise FileErrors.CLASS_UNKNOWN(storage_class=storage_class)
+    return found
+
+
+def public_origin() -> str | None:
+    """The origin browsers fetch signed links from (for the portal's CSP), when configured."""
+    endpoint = frappe.local.conf.get(PUBLIC_ENDPOINT_CONFIG) or frappe.local.conf.get(
+        ENDPOINT_CONFIG
+    )
+    if not endpoint:
+        return None
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(str(endpoint))
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
+
+
+def _client(public: bool = False) -> Any:
+    if not configured():
+        raise FileErrors.STORE_NOT_CONFIGURED()
+    conf = frappe.local.conf
+    endpoint = str(conf.get(ENDPOINT_CONFIG))
+    if public:
+        endpoint = str(conf.get(PUBLIC_ENDPOINT_CONFIG) or endpoint)
+    access, secret = (str(conf.get(key)) for key in CREDENTIAL_CONFIG)
+    return _make_client(endpoint, access, secret)
+
+
+@functools.cache
+def _make_client(endpoint: str, access: str, secret: str) -> Any:
+    import boto3  # type: ignore[import-not-found]  # boto3 ships no type information
+    from botocore.config import Config  # type: ignore[import-not-found]  # boto3 ships no type information
+
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=access,
+        aws_secret_access_key=secret,
+        region_name="us-east-1",
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            retries={"max_attempts": 3, "mode": "standard"},
+        ),
+    )
+
+
+class Hashing:
+    """A readable stream that computes the SHA-256 and size of what is read through it."""
+
+    def __init__(self, stream: IO[bytes]) -> None:
+        self._stream = stream
+        self.sha256 = hashlib.sha256()
+        self.size = 0
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        self.sha256.update(chunk)
+        self.size += len(chunk)
+        return chunk
+
+
+def put(bucket_: str, key: str, body: bytes | IO[bytes], content_type: str) -> tuple[str, str, int]:
+    """Store BODY at KEY; return its SHA-256, the store's ETag and the size."""
+    client = _client()
+    if isinstance(body, bytes):
+        client.put_object(Bucket=bucket_, Key=key, Body=body, ContentType=content_type)
+        sha256, size = hashlib.sha256(body).hexdigest(), len(body)
+    else:
+        hashing = Hashing(body)
+        client.upload_fileobj(hashing, bucket_, key, ExtraArgs={"ContentType": content_type})
+        sha256, size = hashing.sha256.hexdigest(), hashing.size
+    return sha256, etag(bucket_, key), size
+
+
+def etag(bucket_: str, key: str) -> str:
+    return str(head(bucket_, key)["ETag"]).strip('"')
+
+
+def head(bucket_: str, key: str) -> dict[str, Any]:
+    result: dict[str, Any] = _client().head_object(Bucket=bucket_, Key=key)
+    return result
+
+
+def _client_error() -> type[Exception]:
+    """botocore's error of a refused request, imported only when used."""
+    from botocore.exceptions import ClientError  # type: ignore[import-not-found]  # boto3 ships no type information
+
+    error: type[Exception] = ClientError
+    return error
+
+
+def exists(bucket_: str, key: str) -> bool:
+    try:
+        head(bucket_, key)
+    except _client_error():
+        return False
+    return True
+
+
+def read(bucket_: str, key: str) -> bytes:
+    body: bytes = _client().get_object(Bucket=bucket_, Key=key)["Body"].read()
+    return body
+
+
+def stream(bucket_: str, key: str) -> IO[bytes]:
+    """The object at KEY as a readable stream (close it after use)."""
+    body: IO[bytes] = _client().get_object(Bucket=bucket_, Key=key)["Body"]
+    return body
+
+
+def chunks(bucket_: str, key: str, size: int = READ_CHUNK) -> Iterator[bytes]:
+    body = stream(bucket_, key)
+    try:
+        while chunk := body.read(size):
+            yield chunk
+    finally:
+        body.close()
+
+
+def sha256_of(bucket_: str, key: str) -> str:
+    digest = hashlib.sha256()
+    for chunk in chunks(bucket_, key):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def copy(source_bucket: str, source_key: str, bucket_: str, key: str) -> str:
+    """Copy an object inside the store; return the copy's ETag."""
+    _client().copy({"Bucket": source_bucket, "Key": source_key}, bucket_, key)
+    return etag(bucket_, key)
+
+
+def delete(bucket_: str, key: str) -> None:
+    """Delete the object at KEY and its derived objects (`<key>.*`, BE-FILE-012, 013)."""
+    client = _client()
+    keys = [key]
+    pages = client.get_paginator("list_objects_v2").paginate(Bucket=bucket_, Prefix=f"{key}.")
+    for page in pages:
+        keys.extend(item["Key"] for item in page.get("Contents", []))
+    for start in range(0, len(keys), 1000):
+        client.delete_objects(
+            Bucket=bucket_,
+            Delete={"Objects": [{"Key": k} for k in keys[start : start + 1000]], "Quiet": True},
+        )
+
+
+def download_url(bucket_: str, key: str, *, file_name: str, content_type: str, inline: bool) -> str:
+    """A signed GET link of at most LINK_SECONDS (BE-FILE-011), for the browser."""
+    from urllib.parse import quote
+
+    disposition = "inline" if inline else "attachment"
+    params = {
+        "Bucket": bucket_,
+        "Key": key,
+        "ResponseContentType": content_type,
+        "ResponseContentDisposition": f"{disposition}; filename*=UTF-8''{quote(file_name)}",
+        "ResponseCacheControl": "private, no-store",
+    }
+    url: str = _client(public=True).generate_presigned_url(
+        "get_object", Params=params, ExpiresIn=LINK_SECONDS
+    )
+    return url
+
+
+# --- multipart transfers (guide 208 §5) -------------------------------------------------------
+
+
+def start_multipart(bucket_: str, key: str, content_type: str) -> str:
+    upload: dict[str, Any] = _client().create_multipart_upload(
+        Bucket=bucket_, Key=key, ContentType=content_type
+    )
+    return str(upload["UploadId"])
+
+
+def part_url(bucket_: str, key: str, upload_id: str, part: int) -> str:
+    url: str = _client(public=True).generate_presigned_url(
+        "upload_part",
+        Params={"Bucket": bucket_, "Key": key, "UploadId": upload_id, "PartNumber": part},
+        ExpiresIn=LINK_SECONDS,
+    )
+    return url
+
+
+def parts(bucket_: str, key: str, upload_id: str) -> list[dict[str, Any]]:
+    """The uploaded parts: PartNumber, ETag, Size."""
+    client = _client()
+    found: list[dict[str, Any]] = []
+    pages = client.get_paginator("list_parts").paginate(Bucket=bucket_, Key=key, UploadId=upload_id)
+    for page in pages:
+        found.extend(page.get("Parts", []))
+    return sorted(found, key=lambda p: int(p["PartNumber"]))
+
+
+def complete_multipart(
+    bucket_: str, key: str, upload_id: str, uploaded: list[dict[str, Any]]
+) -> None:
+    _client().complete_multipart_upload(
+        Bucket=bucket_,
+        Key=key,
+        UploadId=upload_id,
+        MultipartUpload={
+            "Parts": [{"PartNumber": p["PartNumber"], "ETag": p["ETag"]} for p in uploaded]
+        },
+    )
+
+
+def abort_multipart(bucket_: str, key: str, upload_id: str) -> None:
+    _client().abort_multipart_upload(Bucket=bucket_, Key=key, UploadId=upload_id)
+
+
+def stale_multiparts(bucket_: str, before: datetime) -> list[tuple[str, str]]:
+    """(key, upload id) of the multipart uploads started before BEFORE (naive UTC)."""
+    found = []
+    pages = _client().get_paginator("list_multipart_uploads").paginate(Bucket=bucket_)
+    for page in pages:
+        for upload in page.get("Uploads", []) or []:
+            started = upload["Initiated"].replace(tzinfo=None)
+            if started < before:
+                found.append((str(upload["Key"]), str(upload["UploadId"])))
+    return found
+
+
+# --- buckets ---------------------------------------------------------------------------------
+
+
+def ensure_buckets(origins: list[str]) -> list[str]:
+    """Create the missing buckets of every storage class and let ORIGINS (the site's URLs)
+    upload parts and read objects from the browser (CORS); return the buckets created."""
+    client = _client()
+    created = []
+    for name in sorted(set(storage_classes().values())):
+        try:
+            client.head_bucket(Bucket=name)
+        except _client_error():
+            client.create_bucket(Bucket=name)
+            created.append(name)
+        client.put_bucket_cors(
+            Bucket=name,
+            CORSConfiguration={
+                "CORSRules": [
+                    {
+                        "AllowedOrigins": origins,
+                        "AllowedMethods": ["GET", "PUT", "HEAD"],
+                        "AllowedHeaders": ["*"],
+                        "ExposeHeaders": ["ETag"],
+                        "MaxAgeSeconds": 3600,
+                    }
+                ]
+            },
+        )
+    return created
+
+
+def ping() -> bool:
+    """For the health checks: the store answers with the attachments bucket."""
+    from @@APP@@.files.constants import ATTACHMENTS
+
+    _client().head_bucket(Bucket=bucket(ATTACHMENTS))
+    return True

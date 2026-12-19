@@ -1,0 +1,90 @@
+"""The antivirus flow (guide 208 §4): upload → quarantine → scan → target class.
+
+The scan runs as a background job after the upload commits, through the `virus_scanner`
+capability (ClamAV in the reference deployment, `clamav.py`). Without a scanner the file
+stays pending, and files whose policy requires a scan stay blocked (BE-FILE-008); a job
+retries pending files.
+"""
+
+from __future__ import annotations
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.audit import service as audit
+from @@APP@@.files import service, store
+from @@APP@@.sdk.capabilities import VIRUS_SCANNER, ScanRequest, capability
+
+SCAN_EVENT = "file_scan_finished"
+
+
+def enqueue(name: str) -> None:
+    frappe.enqueue(
+        "@@APP@@.files.scan.run",
+        queue="default",
+        file=name,
+        enqueue_after_commit=True,
+        job_id=f"@@APP@@:file_scan:{name}",
+        deduplicate=True,
+    )
+
+
+def run(file: str) -> str:
+    """The job: scan FILE once and commit; return its scan status afterwards."""
+    status = scan_once(file)
+    frappe.db.commit()  # nosemgrep: a background job commits its own work
+    return status
+
+
+def scan_once(file: str) -> str:
+    """Scan FILE once, in the caller's transaction; return its scan status afterwards."""
+    doc = service.load(file)
+    if doc.scan_status != "pending" or doc.transfer_status not in ("", "stored"):
+        return str(doc.scan_status)
+    result = capability(VIRUS_SCANNER).scan(
+        ScanRequest(
+            bucket=store.bucket(doc.storage_class),
+            key=doc.object_key,
+            size=int(doc.file_size or 0),
+        )
+    )
+    if result.status == "unavailable":
+        return "pending"
+    if result.status == "clean":
+        service.release(file, "clean")
+    elif result.status == "too_large" and not doc.scan_required:
+        # An async policy releases what the scanner cannot read, flagged (guide 208).
+        service.release(file, "too_large")
+    else:
+        detail = result.signature or result.status
+        frappe.db.set_value(
+            "File",
+            file,
+            {"scan_status": result.status, "scan_detail": detail[:140]},
+            update_modified=False,
+        )
+        doc.reload()
+        infected = result.status == "infected"
+        audit.record(
+            "infected" if infected else "not_scanned",
+            category="security" if infected else "data",
+            doc=doc,
+            data={"signature": result.signature, "engine": result.engine},
+        )
+    doc.reload()
+    notify(doc)
+    return str(doc.scan_status)
+
+
+def notify(doc: Document) -> None:
+    """Tell the uploader and the record's open views that the scan finished (realtime)."""
+    message = {"file": doc.name, "scan_status": doc.scan_status}
+    frappe.publish_realtime(SCAN_EVENT, message, user=doc.owner, after_commit=True)
+    if doc.attached_to_doctype and doc.attached_to_name:
+        frappe.publish_realtime(
+            SCAN_EVENT,
+            message,
+            doctype=doc.attached_to_doctype,
+            docname=doc.attached_to_name,
+            after_commit=True,
+        )

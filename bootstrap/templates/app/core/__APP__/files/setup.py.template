@@ -1,0 +1,88 @@
+"""File's custom fields of stored objects (guide 208), created after every migrate and install:
+read-only, set by core only (`STORAGE_FIELDS`)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+from @@APP@@.files.constants import SCAN_STATUSES, SOURCES, TRANSFER_STATUSES
+
+MODULE = "Files"
+
+
+def _field(fieldname: str, fieldtype: str, label: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "fieldname": fieldname,
+        "fieldtype": fieldtype,
+        "label": label,
+        "read_only": 1,
+        "no_copy": 0,
+        "module": MODULE,
+        **extra,
+    }
+
+
+def fields() -> list[dict[str, Any]]:
+    return [
+        _field(
+            "storage_section", "Section Break", "Storage", collapsible=1, insert_after="file_type"
+        ),
+        _field(
+            "classification",
+            "Link",
+            "Classification",
+            options="Classification Level",
+            insert_after="storage_section",
+            in_standard_filter=1,
+        ),
+        _field(
+            "retention_class",
+            "Link",
+            "Retention class",
+            options="Retention Class",
+            insert_after="classification",
+        ),
+        _field("policy", "Data", "Policy", insert_after="retention_class"),
+        _field(
+            "source", "Select", "Source", options="\n" + "\n".join(SOURCES), insert_after="policy"
+        ),
+        _field("immutable", "Check", "Immutable", default="0", insert_after="source"),
+        _field("content_type", "Data", "Content type", insert_after="immutable"),
+        _field("storage_column", "Column Break", "", insert_after="content_type"),
+        _field(
+            "scan_status",
+            "Select",
+            "Scan status",
+            options="\n" + "\n".join(SCAN_STATUSES),
+            insert_after="storage_column",
+            in_standard_filter=1,
+        ),
+        _field("scan_required", "Check", "Scan required", default="0", insert_after="scan_status"),
+        _field("scan_detail", "Data", "Scan detail", insert_after="scan_required"),
+        _field(
+            "transfer_status",
+            "Select",
+            "Transfer status",
+            options="\n" + "\n".join(TRANSFER_STATUSES),
+            insert_after="scan_detail",
+        ),
+        _field("storage_class", "Data", "Storage class", insert_after="transfer_status"),
+        _field("target_class", "Data", "Target class", insert_after="storage_class"),
+        _field(
+            "object_section", "Section Break", "Object", collapsible=1, insert_after="target_class"
+        ),
+        _field("object_id", "Data", "Object id", search_index=1, insert_after="object_section"),
+        _field(
+            "object_key", "Data", "Object key", length=255, search_index=1, insert_after="object_id"
+        ),
+        _field("object_column", "Column Break", "", insert_after="object_key"),
+        _field("sha256", "Data", "SHA-256", insert_after="object_column"),
+        _field("etag", "Data", "ETag", insert_after="sha256"),
+        _field("verified_on", "Datetime", "Verified on", insert_after="etag"),
+    ]
+
+
+def after_migrate() -> None:
+    create_custom_fields({"File": fields()}, ignore_validate=True, update=True)

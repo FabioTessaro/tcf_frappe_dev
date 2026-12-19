@@ -1,0 +1,23 @@
+"""Retention Class: how long records and files are kept, and what happens then (guide 304)."""
+
+import re
+
+from frappe.model.document import Document
+
+from @@APP@@.records.constants import CODE_PATTERN
+from @@APP@@.records.errors import RecordsErrors
+
+
+class RetentionClass(Document):  # type: ignore[misc]  # Frappe is untyped
+    code: str
+    period_unit: str
+    retention_period: int
+
+    def validate(self) -> None:
+        self.code = (self.code or "").strip()
+        if not re.match(CODE_PATTERN, self.code):
+            raise RecordsErrors.CODE_INVALID()
+        if self.period_unit == "permanent":
+            self.retention_period = 0
+        elif not self.retention_period or self.retention_period < 1:
+            raise RecordsErrors.PERIOD_REQUIRED()

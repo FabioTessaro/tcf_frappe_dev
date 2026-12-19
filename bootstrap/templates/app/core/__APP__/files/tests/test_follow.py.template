@@ -1,0 +1,67 @@
+"""A record's files follow it: classification, immutability, Attach fields (guide 208)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files.tests.utils import PNG, attach, declared, policy, requires_store
+from @@APP@@.sdk import classification
+from @@APP@@.sdk.errors import AppError
+
+
+def party(name: str = "T Follow Party", level: str = "internal") -> object:
+    return frappe.get_doc(
+        {"doctype": "Party", "party_name": name, "classification": level}
+    ).insert()
+
+
+class TestFollow(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+
+    def test_dom_cls_002_a_raised_record_raises_its_files(self) -> None:
+        record = party()
+        doc = attach("Party", record.name)  # type: ignore[attr-defined]
+        record.classification = "confidential"  # type: ignore[attr-defined]
+        record.save()  # type: ignore[attr-defined]
+        self.assertEqual(frappe.db.get_value("File", doc.name, "classification"), "confidential")
+        self.assertTrue(
+            frappe.db.exists(
+                "Audit Event", {"ref_name": doc.name, "event": "classification_raised"}
+            )
+        )
+
+    def test_dom_cls_005_a_record_cannot_be_raised_past_its_files_class(self) -> None:
+        record = party()
+        attach("Party", record.name)  # type: ignore[attr-defined]  # in attachments
+        frappe.db.set_value(
+            "Classification Level", "confidential", "allowed_storage_classes", "drive"
+        )
+        classification.clear_cache()
+        self.addCleanup(classification.clear_cache)
+        record.classification = "confidential"  # type: ignore[attr-defined]
+        with self.assertRaises(AppError) as caught:
+            record.save()  # type: ignore[attr-defined]
+        self.assertEqual(caught.exception.code.code, "core.files.class_not_allowed")
+
+    def test_be_file_009_files_become_immutable_at_the_policy_state(self) -> None:
+        record = party()
+        with declared(("Party", None, policy(immutable_after="Inactive"))):
+            doc = attach("Party", record.name)  # type: ignore[attr-defined]
+            record.status = "Inactive"  # type: ignore[attr-defined]
+            record.save()  # type: ignore[attr-defined]
+        self.assertEqual(frappe.db.get_value("File", doc.name, "immutable"), 1)
+
+    def test_be_file_005_an_attach_field_s_file_moves_under_its_policy(self) -> None:
+        # Uploaded before it was attached (a new record's Attach field), then attached.
+        doc = attach(
+            "ToDo", "", PNG, file_name="avatar.png", attached_to_doctype=None, attached_to_name=None
+        )
+        self.assertEqual(doc.policy, "@@APP@@.files:*")
+        user = frappe.get_doc("User", "Administrator")
+        user.user_image = doc.file_url
+        user.save()
+        doc.reload()
+        self.assertEqual(doc.attached_to_field, "user_image")
+        self.assertEqual(doc.policy, "@@APP@@.files:User.user_image")
+        self.assertEqual(doc.target_class, "public")

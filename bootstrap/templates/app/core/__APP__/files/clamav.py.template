@@ -1,0 +1,85 @@
+"""The `virus_scanner` provider of the reference deployment: ClamAV's clamd (guide 208, 504).
+
+The object is streamed from the object store to clamd's INSTREAM command, never held whole in
+memory. clamd refuses streams over its StreamMaxLength: such files are `too_large`. The
+provider is available only where `clamav_host` is configured; elsewhere the capability's
+fallback answers (guide 22).
+"""
+
+from __future__ import annotations
+
+import socket
+import struct
+
+import frappe
+
+from @@APP@@.files import store
+from @@APP@@.files.constants import (
+    CLAMAV_CHUNK,
+    CLAMAV_DEFAULT_PORT,
+    CLAMAV_HOST_CONFIG,
+    CLAMAV_PORT_CONFIG,
+    CLAMAV_TIMEOUT_SECONDS,
+)
+from @@APP@@.sdk.capabilities import ScanRequest, ScanResult
+
+ENGINE = "clamav"
+
+
+class ClamAV:
+    def available(self) -> bool:
+        return bool(frappe.local.conf.get(CLAMAV_HOST_CONFIG))
+
+    def scan(self, data: ScanRequest) -> ScanResult:
+        try:
+            with _connect() as conn:
+                conn.sendall(b"zINSTREAM\0")
+                try:
+                    for chunk in store.chunks(data.bucket, data.key, CLAMAV_CHUNK):
+                        conn.sendall(struct.pack("!L", len(chunk)) + chunk)
+                    conn.sendall(struct.pack("!L", 0))
+                except BrokenPipeError, ConnectionResetError:
+                    pass  # clamd stopped reading (its size limit): its answer says why
+                answer = _answer(conn)
+        except OSError:
+            return ScanResult(status="unavailable", engine=ENGINE)
+        return parse(answer)
+
+    def version(self) -> str:
+        with _connect() as conn:
+            conn.sendall(b"zVERSION\0")
+            return _answer(conn)
+
+    def ping(self) -> bool:
+        with _connect() as conn:
+            conn.sendall(b"zPING\0")
+            return _answer(conn) == "PONG"
+
+
+def _connect() -> socket.socket:
+    conf = frappe.local.conf
+    host = str(conf.get(CLAMAV_HOST_CONFIG))
+    port = int(conf.get(CLAMAV_PORT_CONFIG) or CLAMAV_DEFAULT_PORT)
+    return socket.create_connection((host, port), timeout=CLAMAV_TIMEOUT_SECONDS)
+
+
+def _answer(conn: socket.socket) -> str:
+    data = b""
+    while not data.endswith(b"\0"):
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data.rstrip(b"\0").decode("utf-8", "replace").strip()
+
+
+def parse(answer: str) -> ScanResult:
+    """clamd's reply to INSTREAM: `stream: OK`, `stream: <signature> FOUND`, or an error."""
+    if answer.endswith(" OK"):
+        return ScanResult(status="clean", engine=ENGINE)
+    if answer.endswith(" FOUND"):
+        signature = answer.removeprefix("stream:").removesuffix(" FOUND").strip()
+        return ScanResult(status="infected", signature=signature, engine=ENGINE)
+    if "size limit exceeded" in answer.lower():
+        return ScanResult(status="too_large", engine=ENGINE)
+    return ScanResult(status="unavailable", signature=answer[:140], engine=ENGINE)

@@ -15,6 +15,8 @@ export interface RequestOptions {
   method?: "GET" | "POST";
   /** GET: the query string; POST: the JSON body. */
   data?: Record<string, unknown>;
+  /** POST only: a multipart body instead of DATA (file uploads, BE-FILE-005). */
+  form?: FormData;
   /** The user action this request belongs to; a new trace otherwise. */
   traceId?: string;
   signal?: AbortSignal;
@@ -211,8 +213,11 @@ async function send<T>(
   const headers: Record<string, string> = { Accept: "application/json", [TRACE_HEADER]: traceId };
   if (boot.csrf_token) headers["X-Frappe-CSRF-Token"] = boot.csrf_token;
   let url = path;
-  let body: string | undefined;
-  if (method === "GET" && options.data) {
+  let body: string | FormData | undefined;
+  if (method === "POST" && options.form) {
+    // The browser sets the multipart Content-Type with its boundary.
+    body = options.form;
+  } else if (method === "GET" && options.data) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(options.data))
       if (value !== undefined)
@@ -241,6 +246,35 @@ async function send<T>(
   checkBuild(response);
   if (!response.ok) throw await failure(response, traceId);
   return (await response.json()) as T;
+}
+
+/**
+ * PUT BODY to URL, a link the server signed for the object store (one part of a large
+ * upload, guide 208). It goes to another origin: no cookies, CSRF token or trace header.
+ * Resolves with the part's ETag; rejects with NetworkError, or AppError("core.files.transfer_incomplete")
+ * when the store refuses the part (an expired link: sign it again).
+ */
+export async function putToStore(url: string, body: Blob, signal?: AbortSignal): Promise<string> {
+  const traceId = newTraceId();
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "PUT", body, credentials: "omit", signal });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new NetworkError(traceId, cause);
+  }
+  if (!response.ok)
+    throw new AppError(
+      {
+        code: "core.files.transfer_incomplete",
+        params: { status: response.status },
+        message: "",
+        fields: [],
+        trace_id: traceId,
+      },
+      response.status,
+    );
+  return response.headers.get("ETag") ?? "";
 }
 
 /** For tests: forget the reported build change and the lost connection. */

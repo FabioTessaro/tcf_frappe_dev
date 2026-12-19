@@ -7,5 +7,24 @@ from @@APP@@.@@APP@@_shared.codes import check_code
 
 
 class ClassificationLevel(Document):  # type: ignore[misc]  # Frappe is untyped
+    allowed_storage_classes: str | None
+
     def validate(self) -> None:
         check_code(self, ClassificationErrors.CODE_INVALID, ClassificationErrors.CODE_IMMUTABLE)
+        self._check_storage_classes()
+
+    def _check_storage_classes(self) -> None:
+        """One known storage class per line (DOM-CLS-005), each once."""
+        from @@APP@@.files import store
+        from @@APP@@.files.errors import FileErrors
+
+        known = store.storage_classes()
+        lines = [line.strip() for line in (self.allowed_storage_classes or "").splitlines()]
+        kept: list[str] = []
+        for line in lines:
+            if not line or line in kept:
+                continue
+            if line not in known:
+                raise FileErrors.CLASS_UNKNOWN(storage_class=line)
+            kept.append(line)
+        self.allowed_storage_classes = "\n".join(kept)

@@ -13,6 +13,10 @@ and consumers ask for the capability, never for an app (DOM-CAP-003):
 At most one provider serves a capability (DOM-CAP-004): with several installed, Core Settings
 names the one to use; without that choice the site check fails (`check_providers`, run after
 every migrate) and so does every lookup.
+
+A provider MAY have `available() -> bool`: when it answers False (a provider whose service is
+not configured on this site), the fallback serves the capability as if no provider were
+installed.
 """
 
 from __future__ import annotations
@@ -88,6 +92,46 @@ class NotScreened:
 PARTY_SCREENING = _define("party_screening", PartyScreening, NotScreened)
 
 
+# --- virus_scanner (guide 208, BE-FILE-007, 008) ----------------------------------------------
+
+
+class ScanRequest(BaseModel):
+    """One stored object to scan: the provider reads it from the object store."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    bucket: str
+    key: str
+    size: int
+
+
+class ScanResult(BaseModel):
+    """Clean, infected (with the signature found), too large for the scanner, or unavailable
+    (the fallback, or a scanner that cannot be reached: the file waits for a later scan)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    status: Literal["clean", "infected", "too_large", "unavailable"]
+    signature: str | None = None
+    engine: str | None = None
+
+
+@runtime_checkable
+class VirusScanner(Protocol):
+    def scan(self, data: ScanRequest) -> ScanResult:
+        """Scan one stored object."""
+        ...
+
+
+class NoScanner:
+    """Fallback of `virus_scanner`: nothing is scanned, so files whose policy requires a scan
+    stay blocked (guide 22)."""
+
+    def scan(self, data: ScanRequest) -> ScanResult:
+        return ScanResult(status="unavailable")
+
+
+VIRUS_SCANNER = _define("virus_scanner", VirusScanner, NoScanner)
+
+
 # --- providers --------------------------------------------------------------------------------
 
 
@@ -95,11 +139,12 @@ def declarations() -> dict[str, dict[str, str]]:
     """App → its `provides_capabilities` (capability → dotted path), for every installed app."""
     found: dict[str, dict[str, str]] = {}
     for app in frappe.get_installed_apps():
-        for declared in frappe.get_hooks("provides_capabilities", app_name=app) or []:
-            if isinstance(declared, dict):
-                found.setdefault(app, {}).update(
-                    {k: v for k, v in declared.items() if isinstance(v, str)}
-                )
+        # Frappe gathers a dict hook as name → [value, ...]: the app's own value is the last.
+        declared = frappe.get_hooks("provides_capabilities", app_name=app) or {}
+        for name, paths in dict(declared).items():
+            values = paths if isinstance(paths, list) else [paths]
+            if values and isinstance(values[-1], str):
+                found.setdefault(app, {})[str(name)] = values[-1]
     return found
 
 
@@ -132,12 +177,21 @@ def capability(capability_: Capability) -> Any:
     """An instance serving CAPABILITY_: its provider's, or the fallback's."""
     if capability_.name in _FAKES:
         return _FAKES[capability_.name]
+    instance = _provider(capability_)
+    return capability_.fallback() if instance is None else instance
+
+
+def _provider(capability_: Capability) -> Any:
+    """The provider's instance serving CAPABILITY_, or None: none installed, or not available."""
     path = _provider_path(capability_.name)
     if path is None:
-        return capability_.fallback()
+        return None
     instance = frappe.get_attr(path)()
     if not isinstance(instance, capability_.protocol):
         raise TypeError(f"{path} does not implement {capability_.name}")
+    available = getattr(instance, "available", None)
+    if callable(available) and not available():
+        return None
     return instance
 
 
@@ -151,7 +205,7 @@ def active_capabilities() -> list[str]:
             active.append(name)
             continue
         try:
-            if _provider_path(name) is not None:
+            if _provider(_DEFINED[name]) is not None:
                 active.append(name)
         except CapabilityConflict:
             continue

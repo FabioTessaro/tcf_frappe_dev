@@ -1,4 +1,4 @@
-// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
+// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/files/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/records/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
 
 import type { Messages } from "@shared/i18n";
 
@@ -41,6 +41,25 @@ export const errorMessages: Record<string, Messages> = {
           too_short: "Use at least {limit} characters.",
           too_small: "Use a value of at least {limit}.",
         },
+        files: {
+          checksum_mismatch: "The file's contents do not match what was uploaded. Upload it again.",
+          class_not_allowed: "Files classified {level} cannot be stored in {storage_class}.",
+          class_unknown: "There is no storage class {storage_class}.",
+          immutable: "This file cannot be changed: upload a new one instead.",
+          infected: "The file contains a virus and cannot be opened.",
+          large_file: "Upload this file in parts.",
+          not_direct: "Upload this file in one request.",
+          not_scannable: "The file is too large to be checked for viruses and cannot be opened.",
+          policy_loosened: "Settings may only tighten the file policy {policy}, not loosen it.",
+          policy_unknown: "There is no file policy {policy}.",
+          privacy_fixed: "Whether a file is public is decided by where it is attached.",
+          scan_pending: "The file is being checked for viruses. Try again shortly.",
+          store_not_configured: "File storage is not available. Try again later.",
+          too_large: "The file is too large: use at most {limit}.",
+          transfer_incomplete: "Some parts of the file have not been uploaded yet.",
+          transfer_not_found: "This upload does not exist or has expired.",
+          type_not_allowed: "Files of type {content_type} cannot be added here.",
+        },
         forbidden: "You are not allowed to do this.",
         integration: {
           idempotency_key_invalid:
@@ -73,6 +92,16 @@ export const errorMessages: Record<string, Messages> = {
           validity_invalid: "The end date cannot be before the start date.",
         },
         rate_limited: "Too many requests. Try again in {retry_after} seconds.",
+        records: {
+          code_invalid: "Use lowercase letters, digits and hyphens, starting with a letter.",
+          hold_active: "Release this hold before deleting it.",
+          hold_period_invalid: "The end date cannot be before the start date.",
+          hold_released: "A released hold cannot be changed.",
+          hold_scope_incomplete: "Say which records this hold covers.",
+          legal_hold: "This record is under legal hold: it cannot be changed or deleted.",
+          period_required:
+            "Give a retention period of at least one year or month, or keep it permanently.",
+        },
         session_expired: "Your session has expired. Sign in again.",
         validation_failed: "Some values are not valid.",
       },

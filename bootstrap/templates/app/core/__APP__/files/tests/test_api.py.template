@@ -1,0 +1,99 @@
+"""The portal's file endpoints and the jobs (guide 208, BE-FILE-004, 005)."""
+
+import io
+import os
+from typing import Any
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
+from werkzeug.test import EnvironBuilder  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.files import api, jobs, migrate, store
+from @@APP@@.files.tests.utils import TEXT, attach, object_exists, requires_store, todo
+from @@APP@@.sdk.testing import make_user
+
+
+def upload(content: bytes, **form: Any) -> Any:
+    environ = EnvironBuilder(
+        path="/api/method/@@APP@@.files.api.upload",
+        method="POST",
+        data={**form, "file": (io.BytesIO(content), "note.txt")},
+    ).get_environ()
+    previous, previous_form = getattr(frappe.local, "request", None), frappe.local.form_dict
+    frappe.local.request = Request(environ)
+    frappe.local.form_dict = frappe._dict(form)
+    try:
+        return api.upload(**form)
+    finally:
+        frappe.local.request, frappe.local.form_dict = previous, previous_form
+
+
+class TestUploadEndpoint(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+        self.todo = todo()
+
+    def test_be_file_005_the_portal_uploads_through_the_record_s_policy(self) -> None:
+        result = upload(TEXT, doctype="ToDo", name=self.todo)
+        self.assertNotIsInstance(result, Response)
+        doc = frappe.get_doc("File", result["name"])
+        self.assertEqual((doc.attached_to_doctype, doc.attached_to_name), ("ToDo", self.todo))
+        self.assertEqual(doc.policy, "@@APP@@.files:*")
+        self.assertTrue(object_exists(doc))
+
+    def test_only_users_who_may_change_the_record_add_files(self) -> None:
+        frappe.set_user(make_user("file-reader@example.com"))
+        with patch.object(frappe.db, "rollback"):
+            result = upload(TEXT, doctype="ToDo", name=self.todo)
+        self.assertIsInstance(result, Response)
+        self.assertEqual(result.status_code, 403)
+
+    def test_an_unknown_record_is_not_found(self) -> None:
+        with patch.object(frappe.db, "rollback"):
+            result = upload(TEXT, doctype="ToDo", name="does-not-exist")
+        self.assertEqual(result.status_code, 404)
+
+
+class TestJobs(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+
+    def test_be_file_004_files_never_attached_are_deleted_after_a_day(self) -> None:
+        doc = attach("ToDo", "", attached_to_doctype=None, attached_to_name=None)
+        recent = attach("ToDo", "", attached_to_doctype=None, attached_to_name=None)
+        frappe.db.set_value(
+            "File",
+            doc.name,
+            "creation",
+            add_to_date(now_datetime(), hours=-25),
+            update_modified=False,
+        )
+        with patch.object(frappe.db, "commit"):
+            jobs.purge_orphans()
+        self.assertFalse(frappe.db.exists("File", doc.name))
+        self.assertTrue(frappe.db.exists("File", recent.name))
+
+    def test_be_file_001_files_on_disk_move_to_the_object_store(self) -> None:
+        folder = frappe.get_site_path("private", "files")
+        path = f"{folder}/t-migrate.txt"
+        with open(path, "wb") as handle:
+            handle.write(TEXT)
+        self.addCleanup(os.remove, path)
+        name = todo("migrate")
+        frappe.db.sql(
+            "insert into tabFile (name, file_name, file_url, is_private, attached_to_doctype,"
+            " attached_to_name, creation, modified, owner, modified_by)"
+            " values ('t-migrate', 't-migrate.txt', '/private/files/t-migrate.txt', 1, 'ToDo',"
+            " %s, now(), now(), 'Administrator', 'Administrator')",
+            (name,),
+        )
+        self.assertIn("t-migrate", migrate.candidates())
+        migrate.migrate_one("t-migrate")
+        doc = frappe.get_doc("File", "t-migrate")
+        self.assertTrue(doc.file_url.startswith(f"/private/files/{doc.object_id}/"))
+        self.assertEqual(store.read(store.bucket(doc.storage_class), doc.object_key), TEXT)

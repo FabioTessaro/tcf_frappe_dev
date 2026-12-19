@@ -7,7 +7,13 @@ readme = "README.md"
 license = "@@LICENSE_SPDX@@"
 dynamic = ["version"]
 # Frappe and pydantic come from the bench (BE-LAY-006: apps never pin pydantic).
+@@IF IS_CORE@@
+# boto3: the S3 client of the object store (BE-FILE-001).
+dependencies = ["boto3>=1.40,<2"]
+@@ENDIF IS_CORE@@
+@@IFNOT IS_CORE@@
 dependencies = []
+@@ENDIF IS_CORE@@
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]

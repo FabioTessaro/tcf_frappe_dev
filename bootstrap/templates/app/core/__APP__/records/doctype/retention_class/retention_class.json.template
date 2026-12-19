@@ -1,0 +1,127 @@
+{
+ "actions": [],
+ "autoname": "field:code",
+ "creation": "2026-12-19 22:00:00.000000",
+ "description": "How long records and files are kept, and what happens then (guide 304). Referenced by file policies and classification levels by code.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "code",
+  "label",
+  "description",
+  "period_column",
+  "retention_period",
+  "period_unit",
+  "trigger",
+  "disposition",
+  "classification"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "set_only_once": 1,
+   "description": "Lowercase letters, digits and hyphens, starting with a letter. Cannot be changed later."
+  },
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "period_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retention_period",
+   "fieldtype": "Int",
+   "label": "Retention period",
+   "non_negative": 1,
+   "depends_on": "eval:doc.period_unit!='permanent'",
+   "description": "Counted from the trigger."
+  },
+  {
+   "fieldname": "period_unit",
+   "fieldtype": "Select",
+   "label": "Period unit",
+   "options": "years\nmonths\npermanent",
+   "default": "years",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "trigger",
+   "fieldtype": "Select",
+   "label": "Trigger",
+   "options": "creation\nclosure\nrelease\nend of product life\nend of contract",
+   "default": "creation",
+   "reqd": 1
+  },
+  {
+   "fieldname": "disposition",
+   "fieldtype": "Select",
+   "label": "Disposition",
+   "options": "destroy\nanonymise\narchive\nreview",
+   "default": "review",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "classification",
+   "fieldtype": "Link",
+   "label": "Classification",
+   "options": "Classification Level",
+   "default": "internal",
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-19 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Records",
+ "name": "Retention Class",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Records Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "code",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "label",
+ "show_title_field_in_link": 1,
+ "track_changes": 0
+}

@@ -125,6 +125,121 @@
         },
         "status": 422
       },
+      "core.files.checksum_mismatch": {
+        "deprecated": false,
+        "message": "The file's contents do not match what was uploaded. Upload it again.",
+        "params": {},
+        "status": 409
+      },
+      "core.files.class_not_allowed": {
+        "deprecated": false,
+        "message": "Files classified {level} cannot be stored in {storage_class}.",
+        "params": {
+          "level": "string",
+          "storage_class": "string"
+        },
+        "status": 422
+      },
+      "core.files.class_unknown": {
+        "deprecated": false,
+        "message": "There is no storage class {storage_class}.",
+        "params": {
+          "storage_class": "string"
+        },
+        "status": 422
+      },
+      "core.files.immutable": {
+        "deprecated": false,
+        "message": "This file cannot be changed: upload a new one instead.",
+        "params": {},
+        "status": 409
+      },
+      "core.files.infected": {
+        "deprecated": false,
+        "message": "The file contains a virus and cannot be opened.",
+        "params": {},
+        "status": 403
+      },
+      "core.files.large_file": {
+        "deprecated": false,
+        "message": "Upload this file in parts.",
+        "params": {},
+        "status": 422
+      },
+      "core.files.not_direct": {
+        "deprecated": false,
+        "message": "Upload this file in one request.",
+        "params": {},
+        "status": 422
+      },
+      "core.files.not_scannable": {
+        "deprecated": false,
+        "message": "The file is too large to be checked for viruses and cannot be opened.",
+        "params": {},
+        "status": 403
+      },
+      "core.files.policy_loosened": {
+        "deprecated": false,
+        "message": "Settings may only tighten the file policy {policy}, not loosen it.",
+        "params": {
+          "policy": "string"
+        },
+        "status": 422
+      },
+      "core.files.policy_unknown": {
+        "deprecated": false,
+        "message": "There is no file policy {policy}.",
+        "params": {
+          "policy": "string"
+        },
+        "status": 422
+      },
+      "core.files.privacy_fixed": {
+        "deprecated": false,
+        "message": "Whether a file is public is decided by where it is attached.",
+        "params": {},
+        "status": 422
+      },
+      "core.files.scan_pending": {
+        "deprecated": false,
+        "message": "The file is being checked for viruses. Try again shortly.",
+        "params": {},
+        "status": 409
+      },
+      "core.files.store_not_configured": {
+        "deprecated": false,
+        "message": "File storage is not available. Try again later.",
+        "params": {},
+        "status": 503
+      },
+      "core.files.too_large": {
+        "deprecated": false,
+        "message": "The file is too large: use at most {limit}.",
+        "params": {
+          "limit": "string"
+        },
+        "status": 422
+      },
+      "core.files.transfer_incomplete": {
+        "deprecated": false,
+        "message": "Some parts of the file have not been uploaded yet.",
+        "params": {},
+        "status": 422
+      },
+      "core.files.transfer_not_found": {
+        "deprecated": false,
+        "message": "This upload does not exist or has expired.",
+        "params": {},
+        "status": 404
+      },
+      "core.files.type_not_allowed": {
+        "deprecated": false,
+        "message": "Files of type {content_type} cannot be added here.",
+        "params": {
+          "content_type": "string"
+        },
+        "status": 422
+      },
       "core.forbidden": {
         "deprecated": false,
         "message": "You are not allowed to do this.",
@@ -256,6 +371,48 @@
         },
         "status": 429
       },
+      "core.records.code_invalid": {
+        "deprecated": false,
+        "message": "Use lowercase letters, digits and hyphens, starting with a letter.",
+        "params": {},
+        "status": 422
+      },
+      "core.records.hold_active": {
+        "deprecated": false,
+        "message": "Release this hold before deleting it.",
+        "params": {},
+        "status": 409
+      },
+      "core.records.hold_period_invalid": {
+        "deprecated": false,
+        "message": "The end date cannot be before the start date.",
+        "params": {},
+        "status": 422
+      },
+      "core.records.hold_released": {
+        "deprecated": false,
+        "message": "A released hold cannot be changed.",
+        "params": {},
+        "status": 409
+      },
+      "core.records.hold_scope_incomplete": {
+        "deprecated": false,
+        "message": "Say which records this hold covers.",
+        "params": {},
+        "status": 422
+      },
+      "core.records.legal_hold": {
+        "deprecated": false,
+        "message": "This record is under legal hold: it cannot be changed or deleted.",
+        "params": {},
+        "status": 409
+      },
+      "core.records.period_required": {
+        "deprecated": false,
+        "message": "Give a retention period of at least one year or month, or keep it permanently.",
+        "params": {},
+        "status": 422
+      },
       "core.session_expired": {
         "deprecated": false,
         "message": "Your session has expired. Sign in again.",
@@ -318,6 +475,489 @@
       },
       "methods": ["POST"],
       "output": null,
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.abort_transfer": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "transfer": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Transfer",
+            "type": "string"
+          }
+        },
+        "required": ["transfer"],
+        "title": "TransferRef",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": null,
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.complete_transfer": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "transfer": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Transfer",
+            "type": "string"
+          }
+        },
+        "required": ["transfer"],
+        "title": "TransferRef",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": {
+        "additionalProperties": false,
+        "description": "A stored file as the portal and integration endpoints see it.",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_url": {
+            "title": "File Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scan_status": {
+            "enum": [
+              "not_required",
+              "pending",
+              "clean",
+              "infected",
+              "too_large",
+              "failed"
+            ],
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "transfer_status": {
+            "enum": ["", "uploading", "verifying", "stored", "corrupt"],
+            "title": "Transfer Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "file_name",
+          "file_url",
+          "size",
+          "content_type",
+          "sha256",
+          "scan_status",
+          "transfer_status",
+          "classification"
+        ],
+        "title": "FileRef",
+        "type": "object"
+      },
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.file_status": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": ["file"],
+        "title": "FileName",
+        "type": "object"
+      },
+      "methods": ["GET", "POST"],
+      "output": {
+        "additionalProperties": false,
+        "description": "A stored file as the portal and integration endpoints see it.",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_url": {
+            "title": "File Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scan_status": {
+            "enum": [
+              "not_required",
+              "pending",
+              "clean",
+              "infected",
+              "too_large",
+              "failed"
+            ],
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "transfer_status": {
+            "enum": ["", "uploading", "verifying", "stored", "corrupt"],
+            "title": "Transfer Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "file_name",
+          "file_url",
+          "size",
+          "content_type",
+          "sha256",
+          "scan_status",
+          "transfer_status",
+          "classification"
+        ],
+        "title": "FileRef",
+        "type": "object"
+      },
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.sign_parts": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          },
+          "transfer": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Transfer",
+            "type": "string"
+          }
+        },
+        "required": ["transfer", "parts"],
+        "title": "PartsRequest",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": {
+        "properties": {
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "object"
+          }
+        },
+        "required": ["urls"],
+        "title": "PartLinks",
+        "type": "object"
+      },
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.start_transfer": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "doctype": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Doctype",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Field"
+          },
+          "file_name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "File Name",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sha256"
+          },
+          "size": {
+            "exclusiveMinimum": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": ["doctype", "name", "file_name", "size"],
+        "title": "TransferStart",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": {
+        "properties": {
+          "part_size": {
+            "title": "Part Size",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "transfer": {
+            "title": "Transfer",
+            "type": "string"
+          }
+        },
+        "required": ["transfer", "part_size", "parts"],
+        "title": "TransferStarted",
+        "type": "object"
+      },
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.transfer_state": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "transfer": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Transfer",
+            "type": "string"
+          }
+        },
+        "required": ["transfer"],
+        "title": "TransferRef",
+        "type": "object"
+      },
+      "methods": ["GET", "POST"],
+      "output": {
+        "properties": {
+          "uploaded": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Uploaded",
+            "type": "array"
+          }
+        },
+        "required": ["uploaded"],
+        "title": "TransferState",
+        "type": "object"
+      },
+      "surface": "portal"
+    },
+    "@@APP@@.files.api.upload": {
+      "deprecated_since": null,
+      "input": {
+        "additionalProperties": false,
+        "description": "The record (and Attach field, when one) a file is added to.",
+        "properties": {
+          "doctype": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Doctype",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Field"
+          },
+          "name": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["doctype", "name"],
+        "title": "Target",
+        "type": "object"
+      },
+      "methods": ["POST"],
+      "output": {
+        "additionalProperties": false,
+        "description": "A stored file as the portal and integration endpoints see it.",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "file_url": {
+            "title": "File Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scan_status": {
+            "enum": [
+              "not_required",
+              "pending",
+              "clean",
+              "infected",
+              "too_large",
+              "failed"
+            ],
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "transfer_status": {
+            "enum": ["", "uploading", "verifying", "stored", "corrupt"],
+            "title": "Transfer Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "file_name",
+          "file_url",
+          "size",
+          "content_type",
+          "sha256",
+          "scan_status",
+          "transfer_status",
+          "classification"
+        ],
+        "title": "FileRef",
+        "type": "object"
+      },
       "surface": "portal"
     }
   }

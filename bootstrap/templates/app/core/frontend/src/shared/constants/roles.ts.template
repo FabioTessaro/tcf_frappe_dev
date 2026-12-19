@@ -6,6 +6,8 @@ export const roles = {
   AUDITOR: "Auditor",
   /** Manages parties, their types, identifiers and members in Desk (guide 21). */
   PARTY_MANAGER: "Party Manager",
+  /** Approves disposition lists and manages retention classes and legal holds (SEC-REC-003). */
+  RECORDS_MANAGER: "Records Manager",
 } as const;
 
 export type RoleName = (typeof roles)[keyof typeof roles];

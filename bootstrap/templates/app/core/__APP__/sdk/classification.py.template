@@ -42,7 +42,8 @@ _CACHE_KEY = "@@APP@@:classification_levels"
 
 def levels() -> dict[str, dict[str, Any]]:
     """Every Classification Level by code: rank, audit_reads, requires_authorisation,
-    restricted_search (cached; cleared when a level changes)."""
+    restricted_search, allowed_storage_classes (a list; empty: every class) and
+    default_retention_class (cached; cleared when a level changes)."""
     found: dict[str, dict[str, Any]] = frappe.cache.get_value(_CACHE_KEY, generator=_load_levels)
     return found
 
@@ -51,7 +52,15 @@ def _load_levels() -> dict[str, dict[str, Any]]:
     # perm-bypass: the scheme itself is read for every user's checks.
     rows = frappe.get_all(
         LEVEL,
-        fields=["name", "rank", "audit_reads", "requires_authorisation", "restricted_search"],
+        fields=[
+            "name",
+            "rank",
+            "audit_reads",
+            "requires_authorisation",
+            "restricted_search",
+            "allowed_storage_classes",
+            "default_retention_class",
+        ],
     )
     return {
         row.name: {
@@ -59,6 +68,12 @@ def _load_levels() -> dict[str, dict[str, Any]]:
             "audit_reads": bool(row.audit_reads),
             "requires_authorisation": bool(row.requires_authorisation),
             "restricted_search": bool(row.restricted_search),
+            "allowed_storage_classes": [
+                line.strip()
+                for line in (row.allowed_storage_classes or "").splitlines()
+                if line.strip()
+            ],
+            "default_retention_class": row.default_retention_class or None,
         }
         for row in rows
     }

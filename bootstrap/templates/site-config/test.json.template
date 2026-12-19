@@ -15,6 +15,7 @@
   "clamav_host": "@@CLAMAV_HOST@@",
   "clamav_port": @@CLAMAV_PORT@@,
   "seaweedfs_endpoint": "@@SEAWEEDFS_ENDPOINT@@",
+  "seaweedfs_public_endpoint": "@@SEAWEEDFS_PUBLIC_ENDPOINT@@",
   "seaweedfs_access_key": "@@SEAWEEDFS_ACCESS_KEY@@",
   "seaweedfs_secret_key": "@@SEAWEEDFS_SECRET_KEY@@"
 }

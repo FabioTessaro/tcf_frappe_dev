@@ -463,6 +463,7 @@ site-config)
   printf '%s\0' \
     "SITE_NAME=$site" "DEVELOPER_MODE=$dev" "MEET_ENABLED=$meet" \
     "SEAWEEDFS_ENDPOINT=$(jesc "${E[SEAWEEDFS_ENDPOINT]:-http://seaweedfs:8333}")" \
+    "SEAWEEDFS_PUBLIC_ENDPOINT=$(jesc "${E[SEAWEEDFS_PUBLIC_ENDPOINT]:-http://localhost:8333}")" \
     "SEAWEEDFS_ACCESS_KEY=$(jesc "${E[SEAWEEDFS_ACCESS_KEY]:-}")" "SEAWEEDFS_SECRET_KEY=$(jesc "${E[SEAWEEDFS_SECRET_KEY]:-}")" \
     "JWT_SECRET=$(jesc "${E[JWT_SECRET]:-}")" "MEET_ANNOUNCED_IP=$(jesc "${E[WEBRTC_ANNOUNCED_IP]:-}")" \
     "CLAMAV_HOST=$(jesc "${E[CLAMAV_HOST]:-clamav}")" "CLAMAV_PORT=$clam_port" \

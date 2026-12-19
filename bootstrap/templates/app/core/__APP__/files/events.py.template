@@ -1,0 +1,33 @@
+"""doc_events of stored files (guide 208).
+
+The record's side (classification, immutability, Attach fields) is `service.follow`, wired on
+every doctype.
+"""
+
+from __future__ import annotations
+
+from frappe.model.document import Document
+
+from @@APP@@.files.constants import STORAGE_FIELDS
+from @@APP@@.files.errors import FileErrors
+
+
+def on_file_validate(doc: Document, method: str | None = None) -> None:
+    """A stored file's object fields are core's; an immutable file is never moved or changed
+    (BE-FILE-009, SEC-REC-002)."""
+    before = doc.get_doc_before_save()
+    if before is None or not before.get("object_key"):
+        return
+    if any(doc.get(field) != before.get(field) for field in STORAGE_FIELDS):
+        raise FileErrors.IMMUTABLE()
+    if before.get("immutable") and any(
+        doc.get(field) != before.get(field)
+        for field in ("file_url", "attached_to_doctype", "attached_to_name", "attached_to_field")
+    ):
+        raise FileErrors.IMMUTABLE()
+
+
+def on_file_trash(doc: Document, method: str | None = None) -> None:
+    """An immutable file is never removed (SEC-REC-005: only disposition may)."""
+    if doc.get("immutable"):
+        raise FileErrors.IMMUTABLE()

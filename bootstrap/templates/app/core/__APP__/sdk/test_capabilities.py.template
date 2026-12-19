@@ -30,6 +30,13 @@ class NotAScreening:
     pass
 
 
+class UnavailableScreening(ClearScreening):
+    """A provider whose service is not configured on this site."""
+
+    def available(self) -> bool:
+        return False
+
+
 def providing(
     *apps: str, path: str = "@@APP@@.sdk.test_capabilities.ClearScreening"
 ) -> dict[str, dict[str, str]]:
@@ -95,3 +102,10 @@ class TestCapabilities(IntegrationTestCase):  # type: ignore[misc]  # Frappe is 
         with self.assertRaises(TypeError):
             with fake_provider(PARTY_SCREENING, NotAScreening()):
                 pass
+
+    def test_dom_cap_002_an_unavailable_provider_leaves_the_fallback_in_place(self) -> None:
+        self.patch_providers(
+            providing("screening", path="@@APP@@.sdk.test_capabilities.UnavailableScreening")
+        )
+        self.assertIsInstance(capability(PARTY_SCREENING), NotScreened)
+        self.assertNotIn("party_screening", capabilities.active_capabilities())

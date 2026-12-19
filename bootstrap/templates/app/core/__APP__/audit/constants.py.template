@@ -43,6 +43,10 @@ HIDDEN_VALUE = "***"
 # (versions, logs, queues) are not business data.
 FRAMEWORK_APPS = frozenset({"frappe"})
 
+# Frappe's doctypes that hold business data all the same (SEC-AUD-002): stored files, whose
+# events are also the change feed of search (BE-SRCH-011) and the file pipeline (guide 208).
+FRAMEWORK_DATA = frozenset({"File"})
+
 # Frappe's access configuration: who may do what (SEC-AUD-001). Users have their own hooks
 # (roles, enabling, API keys: `audit/events.py`).
 FRAMEWORK_CONFIGURATION = frozenset(

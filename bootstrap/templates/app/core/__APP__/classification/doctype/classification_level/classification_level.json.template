@@ -12,7 +12,10 @@
   "flags_column",
   "audit_reads",
   "requires_authorisation",
-  "restricted_search"
+  "restricted_search",
+  "storage_section",
+  "allowed_storage_classes",
+  "default_retention_class"
  ],
  "fields": [
   {
@@ -63,10 +66,28 @@
    "label": "Restricted search",
    "default": "0",
    "description": "Indexed only in restricted search collections (BE-SRCH-100)."
+  },
+  {
+   "fieldname": "storage_section",
+   "fieldtype": "Section Break",
+   "label": "Storage and retention"
+  },
+  {
+   "fieldname": "allowed_storage_classes",
+   "fieldtype": "Small Text",
+   "label": "Allowed storage classes",
+   "description": "Storage classes files of this level may be stored in, one per line (DOM-CLS-005). Empty: every class."
+  },
+  {
+   "fieldname": "default_retention_class",
+   "fieldtype": "Link",
+   "label": "Default retention class",
+   "options": "Retention Class",
+   "description": "For records of this level that name no retention class (guide 304)."
   }
  ],
  "links": [],
- "modified": "2026-12-19 18:00:00.000000",
+ "modified": "2026-12-19 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Classification",
  "name": "Classification Level",

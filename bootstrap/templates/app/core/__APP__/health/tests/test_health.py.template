@@ -7,6 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from werkzeug.exceptions import HTTPException  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
+from @@APP@@.files import clamav, store
 from @@APP@@.health import checks, endpoint
 from @@APP@@.health.constants import HEALTH_HEADER, HEALTH_KEY_CONFIG, HEALTH_PATH, HEARTBEAT_KEY
 from @@APP@@.sdk.testing import fake_request
@@ -31,12 +32,25 @@ class TestHealth(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untype
     def test_sec_obs_007_every_service_is_checked(self) -> None:
         with patch.object(checks, "web_server"), patch.object(checks, "socketio"):
             results = checks.run()
-        self.assertEqual(
-            set(results),
-            {"web", "database", "redis_cache", "redis_queue", "workers", "scheduler", "socketio"},
-        )
+        expected = {
+            "web",
+            "database",
+            "redis_cache",
+            "redis_queue",
+            "workers",
+            "scheduler",
+            "socketio",
+        }
+        # The object store and the virus scanner are checked where the site configures them.
+        if store.configured():
+            expected.add("object_store")
+        if clamav.ClamAV().available():
+            expected.add("virus_scanner")
+        self.assertEqual(set(results), expected)
         self.assertTrue(results["database"]["ok"])
         self.assertTrue(results["redis_cache"]["ok"])
+        for name in expected & {"object_store", "virus_scanner"}:
+            self.assertTrue(results[name]["ok"], name)
 
     def test_sec_obs_007_the_heartbeat_proves_the_scheduler_runs(self) -> None:
         with patch.object(checks, "is_scheduler_inactive", return_value=False):

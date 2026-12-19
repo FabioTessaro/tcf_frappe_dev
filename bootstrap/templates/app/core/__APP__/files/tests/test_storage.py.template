@@ -1,0 +1,202 @@
+"""Storing files: the object store, keys, policies, classification (guide 208)."""
+
+import os
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files import policies, service, store
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.files.tests.utils import (
+    ELF,
+    PNG,
+    TEXT,
+    attach,
+    declared,
+    object_exists,
+    policy,
+    requires_store,
+    todo,
+)
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.files import Antivirus
+
+
+class TestStorage(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+        self.todo = todo()
+
+    def assertCode(self, error: AppError, code: str) -> None:  # noqa: N802
+        self.assertEqual(error.code.code, code)
+
+    def test_be_file_001_an_upload_is_stored_in_the_object_store_not_on_disk(self) -> None:
+        doc = attach("ToDo", self.todo)
+        self.assertTrue(object_exists(doc))
+        self.assertFalse(os.path.exists(doc.get_full_path()))
+        self.assertEqual(frappe.get_doc("File", doc.name).get_content(), TEXT.decode())
+
+    def test_be_file_003_the_key_is_class_app_feature_and_id(self) -> None:
+        doc = attach("ToDo", self.todo)
+        self.assertEqual(doc.object_key, f"quarantine/@@APP@@/files/{doc.object_id}")
+        self.assertEqual(doc.file_url, f"/private/files/{doc.object_id}/note.txt")
+        self.assertEqual(doc.target_class, "attachments")
+
+    def test_be_file_009_the_sha256_is_recorded(self) -> None:
+        import hashlib
+
+        doc = attach("ToDo", self.todo)
+        self.assertEqual(doc.sha256, hashlib.sha256(TEXT).hexdigest())
+        self.assertTrue(doc.etag)
+
+    def test_be_file_005_the_type_comes_from_the_content_not_the_name(self) -> None:
+        doc = attach("ToDo", self.todo, PNG, file_name="looks-like.txt")
+        self.assertEqual(doc.content_type, "image/png")
+
+    def test_be_file_005_a_type_the_policy_does_not_allow_is_refused(self) -> None:
+        images = policy(allowed_types=frozenset({"image/png"}))
+        with declared(("ToDo", None, images)), self.assertRaises(AppError) as caught:
+            attach("ToDo", self.todo)
+        self.assertCode(caught.exception, "core.files.type_not_allowed")
+
+    def test_be_file_005_programs_are_refused_by_every_policy(self) -> None:
+        with self.assertRaises(AppError) as caught:
+            attach("ToDo", self.todo, ELF, file_name="tool.bin")
+        self.assertCode(caught.exception, "core.files.type_not_allowed")
+
+    def test_be_file_005_a_file_over_the_policy_size_is_refused(self) -> None:
+        with declared(("ToDo", None, policy(max_size=10))), self.assertRaises(AppError) as caught:
+            attach("ToDo", self.todo)
+        self.assertCode(caught.exception, "core.files.too_large")
+
+    def test_be_file_005_a_field_policy_wins_over_the_doctype_default(self) -> None:
+        with declared(
+            ("ToDo", None, policy()),
+            ("ToDo", "description", policy(storage_class="drive")),
+        ):
+            doc = attach("ToDo", self.todo, field="description")
+        self.assertEqual(doc.storage_class, "drive")
+        self.assertEqual(doc.policy, "@@APP@@.t_feature:ToDo.description")
+        self.assertEqual(doc.scan_status, "not_required")
+
+    def test_be_file_007_files_from_outside_are_always_scanned(self) -> None:
+        with declared(("ToDo", None, policy(antivirus=Antivirus.OFF))):
+            doc = attach("ToDo", self.todo, source="external")
+        self.assertEqual(doc.storage_class, "quarantine")
+        self.assertEqual(doc.scan_status, "pending")
+        self.assertEqual(doc.scan_required, 1)
+        self.assertEqual(doc.source, "external")
+
+    def test_be_file_002_files_are_private_unless_their_class_is_public(self) -> None:
+        doc = attach("ToDo", self.todo, is_private=0)
+        self.assertEqual(doc.is_private, 1)
+        with declared(("ToDo", None, policy(storage_class="public", classification="public"))):
+            public = attach("ToDo", self.todo, PNG, file_name="logo.png")
+        self.assertEqual(public.is_private, 0)
+        self.assertTrue(public.file_url.startswith("/files/"))
+
+    def test_be_file_002_a_public_class_cannot_be_chosen_by_ticking_a_box(self) -> None:
+        doc = attach("ToDo", self.todo)
+        doc.is_private = 0
+        with self.assertRaises(AppError) as caught:
+            doc.save()
+        self.assertCode(caught.exception, "core.files.privacy_fixed")
+
+    def test_dom_cls_001_every_file_carries_a_classification(self) -> None:
+        self.assertEqual(attach("ToDo", self.todo).classification, "internal")
+        party = frappe.get_doc(
+            {"doctype": "Party", "party_name": "T File Party", "classification": "confidential"}
+        ).insert()
+        self.assertEqual(attach("Party", party.name).classification, "confidential")
+
+    def test_dom_cls_005_files_stay_in_the_classes_their_level_allows(self) -> None:
+        party = frappe.get_doc(
+            {"doctype": "Party", "party_name": "T File Party", "classification": "confidential"}
+        ).insert()
+        public = policy(storage_class="public")
+        with declared(("Party", None, public)), self.assertRaises(AppError) as caught:
+            attach("Party", party.name, PNG, file_name="x.png")
+        self.assertCode(caught.exception, "core.files.class_not_allowed")
+
+    def test_each_upload_is_its_own_object_even_with_the_same_content(self) -> None:
+        first = attach("ToDo", self.todo)
+        second = attach("ToDo", self.todo)
+        self.assertNotEqual(first.object_key, second.object_key)
+        self.assertNotEqual(first.file_url, second.file_url)
+
+    def test_be_file_013_deleting_a_file_deletes_its_object_and_derived_objects(self) -> None:
+        doc = attach("ToDo", self.todo)
+        bucket = store.bucket(doc.storage_class)
+        store.put(bucket, f"{doc.object_key}.txt", b"derived", "text/plain")
+        service.delete_object(doc)
+        self.assertFalse(store.exists(bucket, doc.object_key))
+        self.assertFalse(store.exists(bucket, f"{doc.object_key}.txt"))
+
+    def test_a_request_cannot_point_a_file_at_another_object(self) -> None:
+        other = attach("ToDo", self.todo)
+        doc = attach(
+            "ToDo", self.todo, b"mine", object_key=other.object_key, object_id=other.object_id
+        )
+        self.assertNotEqual(doc.object_key, other.object_key)
+        self.assertEqual(frappe.get_doc("File", doc.name).get_content(), "mine")
+
+    def test_storage_fields_are_core_s_only(self) -> None:
+        doc = attach("ToDo", self.todo)
+        doc.object_key = "attachments/elsewhere"
+        with self.assertRaises(AppError) as caught:
+            doc.save()
+        self.assertCode(caught.exception, "core.files.immutable")
+
+    def test_a_copied_attachment_gets_its_own_object(self) -> None:
+        doc = attach("ToDo", self.todo)
+        other = todo("other")
+        copy = frappe.get_doc("File", doc.name).create_attachment_copy("ToDo", other)
+        self.assertNotEqual(copy.object_key, doc.object_key)
+        self.assertTrue(object_exists(copy))
+        self.assertEqual(frappe.get_doc("File", copy.name).get_content(), TEXT.decode())
+
+    def test_be_file_009_an_immutable_file_is_never_removed(self) -> None:
+        doc = attach("ToDo", self.todo)
+        frappe.db.set_value("File", doc.name, "immutable", 1)
+        with self.assertRaises(AppError) as caught:
+            frappe.delete_doc("File", doc.name)
+        self.assertCode(caught.exception, "core.files.immutable")
+
+    def test_frappe_s_older_file_api_stores_in_the_object_store(self) -> None:
+        from frappe.utils.file_manager import save_file
+
+        doc = save_file("old.txt", TEXT, "ToDo", self.todo, is_private=1)
+        self.assertTrue(doc.object_key)
+        self.assertTrue(object_exists(doc))
+
+
+class TestPolicies(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_file_005_core_declares_frappe_s_own_doctypes(self) -> None:
+        self.assertEqual(policies.resolve("User", "user_image").policy.storage_class, "public")
+        self.assertEqual(policies.resolve("ToDo").id, "@@APP@@.files:*")
+        self.assertEqual(policies.resolve("Communication").id, "@@APP@@.files:Communication")
+
+    def test_be_file_006_settings_tighten_a_policy(self) -> None:
+        base = policy(max_size=1000, antivirus=Antivirus.ASYNC)
+        row = frappe._dict(max_size=10, antivirus="required", allowed_types="image/png")
+        tightened = policies.apply(base, row)
+        self.assertEqual(tightened.max_size, 10)
+        self.assertEqual(tightened.antivirus, Antivirus.REQUIRED)
+        self.assertEqual(tightened.allowed_types, frozenset({"image/png"}))
+
+    def test_be_file_006_settings_never_loosen_a_policy(self) -> None:
+        policy_ = "@@APP@@.files:Communication"
+        for row in (
+            frappe._dict(policy=policy_, max_size=10**12, antivirus=None, allowed_types=None),
+        ):
+            with self.assertRaises(AppError) as caught:
+                policies.validate_tightening([row])
+            self.assertEqual(caught.exception.code.code, "core.files.policy_loosened")
+        with self.assertRaises(AppError) as caught:
+            policies.validate_tightening([frappe._dict(policy="nope", max_size=1)])
+        self.assertEqual(caught.exception.code, FileErrors.POLICY_UNKNOWN)
+
+    def test_be_file_005_a_policy_cannot_name_quarantine(self) -> None:
+        with self.assertRaises(TypeError):
+            policies.check(policy(storage_class="quarantine"), "test")

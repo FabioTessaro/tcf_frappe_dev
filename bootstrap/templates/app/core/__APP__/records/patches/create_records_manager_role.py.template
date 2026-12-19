@@ -1,0 +1,12 @@
+"""Create the Records Manager role (SEC-REC-003) before the records doctypes grant it access."""
+
+import frappe
+
+from @@APP@@.sdk.roles import RECORDS_MANAGER
+
+
+def execute() -> None:
+    if not frappe.db.exists("Role", RECORDS_MANAGER):
+        role = frappe.get_doc({"doctype": "Role", "role_name": RECORDS_MANAGER, "desk_access": 1})
+        # perm-bypass: runs during install and migrate, as the system.
+        role.insert(ignore_permissions=True)

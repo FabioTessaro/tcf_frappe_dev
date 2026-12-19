@@ -1,0 +1,174 @@
+"""Large-file transfers (guide 208 §5): the browser uploads the parts straight to the object
+store with signed links, after core checked the user's right and the policy.
+
+    start    → a transfer id, the part size and the number of parts
+    sign     → signed PUT links (five minutes) for the parts asked; again to resume
+    state    → the parts already uploaded
+    complete → the File, `verifying` until a job read it in full (SHA-256, type), then scanned
+    abort    → the upload is cancelled
+
+A transfer's state lives in the cache for a day; uploads never completed are aborted by the
+daily cleanup (`jobs.purge_orphans`).
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from typing import Any
+
+import frappe
+
+from @@APP@@.files import service, store
+from @@APP@@.files.constants import (
+    GENERIC_TYPE,
+    MAX_PARTS,
+    ORPHAN_HOURS,
+    PART_SIZE,
+    TRANSFER_CACHE_PREFIX,
+)
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.sdk.errors import CoreErrors
+
+FILE = "File"
+
+
+def part_size_for(size: int) -> int:
+    """PART_SIZE, larger when the file would need more than MAX_PARTS parts."""
+    return max(PART_SIZE, math.ceil(size / MAX_PARTS))
+
+
+def start(
+    *,
+    doctype: str,
+    name: str,
+    field: str | None,
+    file_name: str,
+    size: int,
+    sha256: str | None = None,
+) -> dict[str, Any]:
+    if not frappe.has_permission(doctype, "write", name):
+        raise CoreErrors.FORBIDDEN()
+    doc = frappe.new_doc(FILE)
+    doc.update(
+        {
+            "file_name": file_name,
+            "attached_to_doctype": doctype,
+            "attached_to_name": name,
+            "attached_to_field": field,
+        }
+    )
+    placement, _ = service.place(doc, size, b"")
+    if not placement.registered.policy.direct_transfer:
+        raise FileErrors.NOT_DIRECT()
+    bucket = store.bucket(placement.place_class)
+    upload_id = store.start_multipart(bucket, placement.key, GENERIC_TYPE)
+    part_size = part_size_for(size)
+    transfer = uuid.uuid4().hex
+    _save(
+        transfer,
+        {
+            "user": frappe.session.user,
+            "doctype": doctype,
+            "name": name,
+            "field": field,
+            "file_name": file_name,
+            "size": size,
+            "sha256": (sha256 or "").lower() or None,
+            "object_id": placement.object_id,
+            "policy": placement.registered.id,
+            "bucket": bucket,
+            "key": placement.key,
+            "upload_id": upload_id,
+            "part_size": part_size,
+            "parts": max(1, math.ceil(size / part_size)),
+        },
+    )
+    return {
+        "transfer": transfer,
+        "part_size": part_size,
+        "parts": max(1, math.ceil(size / part_size)),
+    }
+
+
+def sign(transfer: str, parts: list[int]) -> dict[str, str]:
+    state = _load(transfer)
+    total = int(state["parts"])
+    return {
+        str(n): store.part_url(state["bucket"], state["key"], state["upload_id"], n)
+        for n in sorted(set(parts))
+        if 1 <= n <= total
+    }
+
+
+def uploaded(transfer: str) -> list[int]:
+    state = _load(transfer)
+    return [
+        int(p["PartNumber"]) for p in store.parts(state["bucket"], state["key"], state["upload_id"])
+    ]
+
+
+def complete(transfer: str) -> Any:
+    """Finish the upload and create its File, `verifying` until `jobs.verify` read it."""
+    state = _load(transfer)
+    found = store.parts(state["bucket"], state["key"], state["upload_id"])
+    numbers = [int(p["PartNumber"]) for p in found]
+    if numbers != list(range(1, int(state["parts"]) + 1)) or sum(
+        int(p["Size"]) for p in found
+    ) != int(state["size"]):
+        raise FileErrors.TRANSFER_INCOMPLETE()
+    store.complete_multipart(state["bucket"], state["key"], state["upload_id"], found)
+    doc = frappe.new_doc(FILE)
+    doc.update(
+        {
+            "file_name": state["file_name"],
+            "attached_to_doctype": state["doctype"],
+            "attached_to_name": state["name"],
+            "attached_to_field": state["field"],
+        }
+    )
+    placement, _ = service.place(doc, int(state["size"]), b"")
+    # The placement of the start, whose key the parts were uploaded to.
+    placement = service.Placement(
+        registered=placement.registered,
+        source=placement.source,
+        antivirus=placement.antivirus,
+        level=placement.level,
+        object_id=state["object_id"],
+        place_class=state["key"].split("/", 1)[0],
+    )
+    service.apply(
+        doc,
+        placement,
+        content_type=GENERIC_TYPE,
+        sha256=state["sha256"],
+        etag=store.etag(state["bucket"], state["key"]),
+        size=int(state["size"]),
+        transfer_status="verifying",
+    )
+    doc.flags.stored_object = True
+    doc.insert()
+    frappe.cache.delete_value(TRANSFER_CACHE_PREFIX + transfer)
+    from @@APP@@.files import jobs
+
+    jobs.enqueue_verify(str(doc.name))
+    return doc
+
+
+def abort(transfer: str) -> None:
+    state = _load(transfer)
+    store.abort_multipart(state["bucket"], state["key"], state["upload_id"])
+    frappe.cache.delete_value(TRANSFER_CACHE_PREFIX + transfer)
+
+
+def _save(transfer: str, state: dict[str, Any]) -> None:
+    frappe.cache.set_value(
+        TRANSFER_CACHE_PREFIX + transfer, state, expires_in_sec=ORPHAN_HOURS * 3600
+    )
+
+
+def _load(transfer: str) -> dict[str, Any]:
+    state: dict[str, Any] | None = frappe.cache.get_value(TRANSFER_CACHE_PREFIX + transfer)
+    if not state or state.get("user") != frappe.session.user:
+        raise FileErrors.TRANSFER_NOT_FOUND()
+    return state

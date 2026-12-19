@@ -1,0 +1,56 @@
+"""Frappe's file storage hooks (`write_file`, `delete_file_data_content`): the object store
+instead of the server's disk (guide 208, BE-FILE-001).
+
+Without an object store configured, files stay on disk in development (developer_mode) and are
+refused elsewhere (BE-FILE-001).
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.files import service, store
+from @@APP@@.files.constants import PRIVATE_PREFIX
+from @@APP@@.files.errors import FileErrors
+
+
+def write_file(
+    doc: Any, content: bytes | None = None, content_type: str | None = None, is_private: Any = None
+) -> dict[str, str]:
+    """`write_file` hook: File.save_file passes the File; Frappe's older
+    `file_manager.save_file` passes the name and content, and creates the File afterwards."""
+    if not store.configured():
+        if not frappe.conf.get("developer_mode"):
+            raise FileErrors.STORE_NOT_CONFIGURED()
+        if isinstance(doc, Document):
+            result: dict[str, str] = doc.save_file_on_filesystem()
+            return result
+        from frappe.utils.file_manager import save_file_on_filesystem
+
+        legacy: dict[str, str] = save_file_on_filesystem(
+            doc, content, content_type=content_type, is_private=is_private
+        )
+        return legacy
+    if isinstance(doc, Document):
+        return service.write(doc)
+    # The older API: hold the content until its File is inserted, which then stores it.
+    pending = uuid.uuid4().hex
+    frappe.local.pending_file_content = {
+        **(getattr(frappe.local, "pending_file_content", None) or {}),
+        pending: content,
+    }
+    return {"file_url": f"{PRIVATE_PREFIX}pending-{pending}/{doc}", "file_name": str(doc)}
+
+
+def delete_file_data_content(doc: Any, only_thumbnail: bool = False) -> None:
+    """`delete_file_data_content` hook: delete the object (Frappe calls it after commit)."""
+    if only_thumbnail:
+        return
+    if doc.get("object_key"):
+        service.delete_object(doc)
+        return
+    doc.delete_file_from_filesystem(only_thumbnail=only_thumbnail)

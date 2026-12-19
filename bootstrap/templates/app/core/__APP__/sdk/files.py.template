@@ -1,0 +1,172 @@
+"""File policies and stored files for every app (guide 208, guide 202 `sdk.files`).
+
+Each feature that stores files declares its policies in `<feature>/files.py` (BE-FILE-005):
+
+    from @@APP@@.sdk.files import Antivirus, FilePolicy, GiB, MiB
+
+    DRAWING = FilePolicy(
+        storage_class="engineering",
+        allowed_types=frozenset({"application/pdf", "model/step"}),
+        max_size=5 * GiB,
+        antivirus=Antivirus.ASYNC,
+        retention_class="product-life",
+        immutable_after="Released",
+        direct_transfer=True,
+    )
+    POLICIES = {
+        ("Item Revision", "drawing"): DRAWING,     # an Attach field
+        ("Item Revision", None): ATTACHMENTS,      # the record's other (sidebar) attachments
+    }
+
+Core applies the policy on every way in: Desk uploads, the portal's upload and large-file
+endpoints (`@@APP@@.files.api`), email and code (`store`). A file's access is its record's:
+whoever may read the record may download its files, within the file's classification
+(DOM-CLS-003) and scan status (BE-FILE-008), through the file's URL.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from enum import StrEnum
+from typing import IO, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from @@APP@@.files.constants import GiB, MiB
+
+__all__ = [
+    "Antivirus",
+    "DownloadLink",
+    "FilePolicy",
+    "FileRef",
+    "GiB",
+    "MiB",
+    "ScanStatus",
+    "Source",
+    "download_link",
+    "file_ref",
+    "open_stream",
+    "policy_of",
+    "store",
+]
+
+ScanStatus = Literal["not_required", "pending", "clean", "infected", "too_large", "failed"]
+TransferStatus = Literal["", "uploading", "verifying", "stored", "corrupt"]
+# Where a file comes from: a user of the organisation, outside (Website Users, email received,
+# integration clients: always scanned, BE-FILE-007), or the system itself (generated files).
+Source = Literal["internal", "external", "system"]
+
+
+class Antivirus(StrEnum):
+    """`off`: not scanned. `async`: quarantined, then released when clean; readable meanwhile.
+    `required`: no access until clean (guide 208)."""
+
+    OFF = "off"
+    ASYNC = "async"
+    REQUIRED = "required"
+
+
+class FilePolicy(BaseModel):
+    """How one feature's files are stored (guide 208 §3)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    storage_class: str
+    # MIME types, detected from the content (magic bytes), not the file name. None: any type
+    # except programs.
+    allowed_types: frozenset[str] | None
+    # Bytes; the site's max_file_size remains the ceiling.
+    max_size: int = Field(gt=0)
+    antivirus: Antivirus
+    # Records management (SEC-REC-001): a Retention Class code.
+    retention_class: str
+    # The lowest classification of its files; a higher level of their record wins.
+    classification: str | None = None
+    # A state of the record ("submitted", or a workflow_state or status value) after which its
+    # files can never change or be removed (BE-FILE-009, SEC-REC-002).
+    immutable_after: str | None = None
+    # Large files: uploaded in parts straight to the object store.
+    direct_transfer: bool = False
+    # Previews and thumbnails (BE-FILE-010): declared now, generated once the pipeline exists.
+    previews: bool = False
+    # Show safe types (images, PDF) in the browser; every other type is always downloaded.
+    inline: bool = True
+
+
+class FileRef(BaseModel):
+    """A stored file as the portal and integration endpoints see it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str
+    file_name: str
+    file_url: str
+    size: int
+    content_type: str
+    sha256: str | None
+    scan_status: ScanStatus
+    transfer_status: TransferStatus
+    classification: str | None
+
+
+class DownloadLink(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    url: str
+    expires_at: datetime
+
+
+def policy_of(doctype: str, field: str | None = None) -> FilePolicy:
+    """The policy of DOCTYPE's FIELD (None: its sidebar attachments), Core Settings'
+    tightening applied (BE-FILE-006)."""
+    from @@APP@@.files import policies
+
+    return policies.resolve(doctype, field).policy
+
+
+def store(
+    content: bytes | IO[bytes],
+    *,
+    doctype: str,
+    name: str,
+    file_name: str,
+    field: str | None = None,
+    source: Source = "system",
+) -> FileRef:
+    """Store CONTENT as a file of the record DOCTYPE NAME (FIELD: an Attach field), under its
+    policy: generated documents (purchase-order PDFs), files received by an integration
+    endpoint (`source="external"`). A stream is uploaded without being held in memory."""
+    from @@APP@@.files import service
+
+    return service.ref(
+        service.store_file(
+            content, doctype=doctype, name=name, field=field, file_name=file_name, source=source
+        )
+    )
+
+
+@contextmanager
+def open_stream(file: str) -> Iterator[IO[bytes]]:
+    """Read the stored file FILE (a File name) as a stream, e.g. for a converter. Only after
+    the caller checked the user's permission; the read follows the file's scan status."""
+    from @@APP@@.files import service
+
+    body = service.open_stream(file)
+    try:
+        yield body
+    finally:
+        body.close()
+
+
+def download_link(file: str, user: str | None = None) -> DownloadLink:
+    """A signed link of at most five minutes to FILE for USER (default: the session's), after
+    the checks of the download route: for integration endpoints (BE-FILE-011)."""
+    from @@APP@@.files import download
+
+    return download.link(file, user)
+
+
+def file_ref(file: str) -> FileRef:
+    from @@APP@@.files import service
+
+    return service.ref(service.load(file))

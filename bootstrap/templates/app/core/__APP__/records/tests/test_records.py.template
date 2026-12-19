@@ -1,0 +1,122 @@
+"""Retention classes and legal holds (guide 304, SEC-REC-001, 004)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files.tests.utils import attach, requires_store
+from @@APP@@.records import service
+from @@APP@@.records.constants import DEFAULT_RETENTION_CLASS
+from @@APP@@.sdk import records
+from @@APP@@.sdk.errors import AppError
+
+
+def hold(**fields: object) -> str:
+    doc = frappe.get_doc(
+        {"doctype": "Legal Hold", "title": "T Hold", "reason": "Litigation", **fields}
+    )
+    doc.insert()
+    return str(doc.name)
+
+
+def make_party(name: str = "T Held Party") -> object:
+    return frappe.get_doc({"doctype": "Party", "party_name": name}).insert()
+
+
+class TestRetentionClass(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_rec_001_the_default_class_is_installed(self) -> None:
+        found = records.retention_class(DEFAULT_RETENTION_CLASS)
+        assert found is not None
+        self.assertEqual((found.period_unit, found.disposition), ("permanent", "review"))
+
+    def test_a_class_needs_a_period_unless_permanent(self) -> None:
+        doc = frappe.get_doc(
+            {
+                "doctype": "Retention Class",
+                "code": "t-ten-years",
+                "label": "Ten years",
+                "period_unit": "years",
+                "retention_period": 0,
+            }
+        )
+        with self.assertRaises(AppError) as caught:
+            doc.insert()
+        self.assertEqual(caught.exception.code.code, "core.records.period_required")
+        doc.retention_period = 10
+        doc.insert()
+
+    def test_codes_are_lowercase(self) -> None:
+        doc = frappe.get_doc(
+            {
+                "doctype": "Retention Class",
+                "code": "Ten Years",
+                "label": "x",
+                "period_unit": "permanent",
+            }
+        )
+        with self.assertRaises(AppError) as caught:
+            doc.insert()
+        self.assertEqual(caught.exception.code.code, "core.records.code_invalid")
+
+
+class TestLegalHold(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        frappe.set_user("Administrator")
+        service.clear_cache()
+        self.addCleanup(service.clear_cache)
+
+    def assertHeld(self, action: object) -> None:  # noqa: N802
+        with self.assertRaises(AppError) as caught:
+            action()  # type: ignore[operator]
+        self.assertEqual(caught.exception.code.code, "core.records.legal_hold")
+
+    def test_sec_rec_004_a_held_record_cannot_be_changed_or_deleted(self) -> None:
+        party = make_party()
+        hold(scope_type="Record", reference_doctype="Party", reference_name=party.name)  # type: ignore[attr-defined]
+        party.status = "Inactive"  # type: ignore[attr-defined]
+        self.assertHeld(party.save)  # type: ignore[attr-defined]
+        self.assertHeld(lambda: frappe.delete_doc("Party", party.name))  # type: ignore[attr-defined]
+
+    def test_sec_rec_004_a_doctype_hold_covers_its_period(self) -> None:
+        party = make_party()
+        hold(scope_type="Doctype", reference_doctype="Party", from_date="2000-01-01")
+        self.assertTrue(records.on_hold(party))
+        service.clear_cache()
+        frappe.db.set_value("Legal Hold", {"title": "T Hold"}, "to_date", "2000-12-31")
+        service.clear_cache()
+        self.assertFalse(records.on_hold(party))
+
+    def test_sec_rec_004_a_party_hold_covers_the_party(self) -> None:
+        party = make_party()
+        hold(scope_type="Party", party=party.name)  # type: ignore[attr-defined]
+        self.assertTrue(records.on_hold(party))
+
+    def test_a_released_hold_no_longer_holds_and_cannot_change(self) -> None:
+        party = make_party()
+        name = hold(scope_type="Record", reference_doctype="Party", reference_name=party.name)  # type: ignore[attr-defined]
+        doc = frappe.get_doc("Legal Hold", name)
+        doc.status = "Released"
+        doc.save()
+        self.assertTrue(doc.released_on)
+        self.assertFalse(records.on_hold(party))
+        doc.reason = "changed"
+        with self.assertRaises(AppError) as caught:
+            doc.save()
+        self.assertEqual(caught.exception.code.code, "core.records.hold_released")
+
+    def test_an_active_hold_cannot_be_deleted(self) -> None:
+        name = hold(scope_type="Doctype", reference_doctype="Party")
+        with self.assertRaises(AppError) as caught:
+            frappe.delete_doc("Legal Hold", name)
+        self.assertEqual(caught.exception.code.code, "core.records.hold_active")
+
+    def test_a_hold_says_what_it_covers(self) -> None:
+        with self.assertRaises(AppError) as caught:
+            hold(scope_type="Party")
+        self.assertEqual(caught.exception.code.code, "core.records.hold_scope_incomplete")
+
+    def test_sec_rec_004_a_held_record_s_files_cannot_be_deleted(self) -> None:
+        requires_store(self)
+        party = make_party()
+        doc = attach("Party", party.name)  # type: ignore[attr-defined]
+        hold(scope_type="Record", reference_doctype="Party", reference_name=party.name)  # type: ignore[attr-defined]
+        self.assertHeld(lambda: frappe.delete_doc("File", doc.name))

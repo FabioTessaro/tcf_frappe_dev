@@ -1,0 +1,208 @@
+// Files of records (guide 208): uploads go through core's endpoints, which apply the
+// record's file policy (BE-FILE-005), never Frappe's generic upload_file. A file up to
+// DIRECT_LIMIT is sent in one request; a larger one goes straight to the object store in
+// parts the server signs, resumable after a lost connection. Downloads are
+// the file's URL: the server checks the permission and redirects to a short-lived link.
+import { call } from "./call";
+import { putToStore, request } from "./client";
+import { AppError } from "./types";
+
+const API = "@@APP@@.files.api";
+
+export type ScanStatus = "not_required" | "pending" | "clean" | "infected" | "too_large" | "failed";
+export type TransferStatus = "" | "uploading" | "verifying" | "stored" | "corrupt";
+
+/** A stored file as the endpoints return it (sdk.files.FileRef). */
+export interface FileRef {
+  name: string;
+  file_name: string;
+  /** Open or download it here: the server checks the permission and redirects. */
+  file_url: string;
+  size: number;
+  content_type: string;
+  sha256: string | null;
+  scan_status: ScanStatus;
+  transfer_status: TransferStatus;
+  classification: string | null;
+}
+
+/** The record a file is added to, and its Attach field when one. */
+export interface FileTarget {
+  doctype: string;
+  name: string;
+  field?: string;
+}
+
+export interface UploadOptions {
+  /** Bytes sent so far, of `total`. */
+  onProgress?: (sent: number, total: number) => void;
+  /** The id of a transfer in parts, as soon as it exists: keep it to resume it. */
+  onTransfer?: (transfer: string) => void;
+  signal?: AbortSignal;
+}
+
+/** Tunables; tests shorten them. */
+export const fileTiming = {
+  /** Larger files go in parts (the server's PART_SIZE). */
+  directLimit: 64 * 1024 * 1024,
+  /** Files up to this size send their SHA-256, checked by the server (BE-FILE-009). */
+  hashLimit: 256 * 1024 * 1024,
+  /** Parts in flight at once. */
+  parallel: 4,
+  /** Attempts of one part before the upload fails (it can still be resumed). */
+  partAttempts: 3,
+  /** Links signed per request (the server's maximum). */
+  signBatch: 100,
+  /** Between two status reads while the file is checked. */
+  pollMs: 2000,
+};
+
+/** Add FILE to the record TARGET under its policy; resolve with the stored file. */
+export async function uploadFile(
+  target: FileTarget,
+  file: File,
+  options: UploadOptions = {},
+): Promise<FileRef> {
+  if (file.size <= fileTiming.directLimit) return uploadDirect(target, file, options);
+  const started = await call<{ transfer: string; part_size: number; parts: number }>(
+    `${API}.start_transfer`,
+    {
+      ...target,
+      file_name: file.name,
+      size: file.size,
+      sha256: file.size <= fileTiming.hashLimit ? await sha256(file) : undefined,
+    },
+    { write: true, signal: options.signal },
+  );
+  options.onTransfer?.(started.transfer);
+  return sendParts(started.transfer, file, started.part_size, [], options);
+}
+
+/** Go on with the transfer TRANSFER of FILE (the same file) after an interruption. */
+export async function resumeUpload(
+  transfer: string,
+  file: File,
+  partSize: number,
+  options: UploadOptions = {},
+): Promise<FileRef> {
+  const state = await call<{ uploaded: number[] }>(
+    `${API}.transfer_state`,
+    { transfer },
+    { signal: options.signal },
+  );
+  return sendParts(transfer, file, partSize, state.uploaded, options);
+}
+
+/** Give up the transfer TRANSFER: the parts already sent are deleted. */
+export async function abortUpload(transfer: string): Promise<void> {
+  await call(`${API}.abort_transfer`, { transfer }, { write: true });
+}
+
+/** The file's scan and transfer state now. */
+export function fileStatus(file: string, signal?: AbortSignal): Promise<FileRef> {
+  return call<FileRef>(`${API}.file_status`, { file }, { signal });
+}
+
+/** Whether the file can be opened yet: checked for viruses and verified. */
+export function isReady(ref: FileRef): boolean {
+  return (
+    (ref.scan_status === "clean" || ref.scan_status === "not_required") &&
+    (ref.transfer_status === "" || ref.transfer_status === "stored")
+  );
+}
+
+/**
+ * Wait until the file is checked (BE-FILE-008) and verified (BE-FILE-009); resolve with its
+ * state then, ready or refused (`infected`, `too_large`, `corrupt`): show the user which.
+ */
+export async function waitForFile(file: string, signal?: AbortSignal): Promise<FileRef> {
+  for (;;) {
+    const ref = await fileStatus(file, signal);
+    if (ref.scan_status !== "pending" && ref.transfer_status !== "verifying") return ref;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, fileTiming.pollMs);
+      signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(signal.reason as Error);
+      });
+    });
+  }
+}
+
+async function uploadDirect(
+  target: FileTarget,
+  file: File,
+  options: UploadOptions,
+): Promise<FileRef> {
+  const form = new FormData();
+  form.set("doctype", target.doctype);
+  form.set("name", target.name);
+  if (target.field) form.set("field", target.field);
+  form.set("file", file, file.name);
+  const body = await request<{ message: FileRef }>(`/api/method/${API}.upload`, {
+    method: "POST",
+    form,
+    signal: options.signal,
+  });
+  options.onProgress?.(file.size, file.size);
+  return body.message;
+}
+
+async function sendParts(
+  transfer: string,
+  file: File,
+  partSize: number,
+  done: number[],
+  options: UploadOptions,
+): Promise<FileRef> {
+  const total = Math.max(1, Math.ceil(file.size / partSize));
+  const sent = new Set(done);
+  const size = (n: number) => Math.min(partSize, file.size - (n - 1) * partSize);
+  let bytes = [...sent].reduce((sum, n) => sum + size(n), 0);
+  options.onProgress?.(bytes, file.size);
+  const missing = Array.from({ length: total }, (_, i) => i + 1).filter((n) => !sent.has(n));
+  for (let i = 0; i < missing.length; i += fileTiming.signBatch) {
+    const batch = missing.slice(i, i + fileTiming.signBatch);
+    const queue = [...batch];
+    let links = await sign(transfer, batch, options.signal);
+    const worker = async (): Promise<void> => {
+      for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
+        const part = file.slice((n - 1) * partSize, (n - 1) * partSize + size(n));
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await putToStore(links[String(n)] ?? "", part, options.signal);
+            break;
+          } catch (error) {
+            if (attempt >= fileTiming.partAttempts || options.signal?.aborted) throw error;
+            // An expired link is refused by the store: sign the rest again.
+            if (error instanceof AppError)
+              links = { ...links, ...(await sign(transfer, [n, ...queue], options.signal)) };
+          }
+        }
+        bytes += size(n);
+        options.onProgress?.(bytes, file.size);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(fileTiming.parallel, batch.length) }, worker));
+  }
+  return call<FileRef>(`${API}.complete_transfer`, { transfer }, { write: true });
+}
+
+async function sign(
+  transfer: string,
+  parts: number[],
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const result = await call<{ urls: Record<string, string> }>(
+    `${API}.sign_parts`,
+    { transfer, parts },
+    { write: true, signal },
+  );
+  return result.urls;
+}
+
+/** The SHA-256 of FILE, hex. */
+export async function sha256(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}

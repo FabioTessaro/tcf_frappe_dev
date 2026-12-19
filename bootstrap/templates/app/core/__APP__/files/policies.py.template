@@ -1,0 +1,211 @@
+"""File policies: every app's declarations, and Core Settings' tightening (guide 208 §3).
+
+Each feature declares `POLICIES` in its `files.py`: (doctype, Attach field) → FilePolicy, and
+(doctype, None) for the record's other attachments. A file's policy is its field's, else its
+doctype's default, else core's framework policy (`@@APP@@/files/files.py`: Frappe's own
+doctypes, and doctypes that declare none). Policies are code; administrators tighten them in
+Core Settings, never below the code (BE-FILE-006).
+"""
+
+from __future__ import annotations
+
+import importlib
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import frappe
+
+from @@APP@@.files.constants import (
+    BLOCKED_TYPES,
+    CORE_APP,
+    FRAMEWORK_FEATURE,
+    INTERNAL_CLASSES,
+    PUBLIC,
+)
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.sdk.files import Antivirus, FilePolicy
+
+Key = tuple[str | None, str | None]
+
+_STRICTNESS = {Antivirus.OFF: 0, Antivirus.ASYNC: 1, Antivirus.REQUIRED: 2}
+
+
+@dataclass(frozen=True)
+class Registered:
+    """One declared policy: where it comes from and what it covers."""
+
+    id: str
+    app: str
+    feature: str
+    doctype: str | None
+    field: str | None
+    policy: FilePolicy
+
+
+def policy_id(app: str, feature: str, doctype: str | None, field: str | None) -> str:
+    """`<app>.<feature>:<doctype>.<field>`, or `:<doctype>` for its other attachments, or
+    `:*` for core's default."""
+    target = "*" if doctype is None else doctype if field is None else f"{doctype}.{field}"
+    return f"{app}.{feature}:{target}"
+
+
+_DECLARED: dict[tuple[str, ...], dict[Key, Registered]] = {}
+
+
+def declared() -> dict[Key, Registered]:
+    """Every installed app's policies, by (doctype, field); core's default at (None, None)."""
+    apps = tuple(frappe.get_installed_apps())
+    if apps not in _DECLARED:
+        _DECLARED[apps] = _load(apps)
+    return _DECLARED[apps]
+
+
+def _load(apps: tuple[str, ...]) -> dict[Key, Registered]:
+    found: dict[Key, Registered] = {}
+    for app in apps:
+        root = Path(frappe.get_app_path(app))
+        for path in sorted(root.glob("*/files.py")):
+            module = importlib.import_module(f"{app}.{path.parent.name}.files")
+            policies = getattr(module, "POLICIES", None)
+            if policies is None:
+                continue
+            for (doctype, field), policy in dict(policies).items():
+                check(policy, f"{module.__name__}.POLICIES[{doctype!r}, {field!r}]")
+                key: Key = (doctype, field)
+                if key in found:
+                    raise TypeError(
+                        f"{doctype}.{field}: file policy declared twice "
+                        f"({found[key].id}, {app}.{path.parent.name}) (BE-FILE-005)"
+                    )
+                found[key] = Registered(
+                    policy_id(app, path.parent.name, doctype, field),
+                    app,
+                    path.parent.name,
+                    doctype,
+                    field,
+                    policy,
+                )
+    default: FilePolicy = importlib.import_module(f"{CORE_APP}.{FRAMEWORK_FEATURE}.files").DEFAULT
+    found[(None, None)] = Registered(
+        policy_id(CORE_APP, FRAMEWORK_FEATURE, None, None),
+        CORE_APP,
+        FRAMEWORK_FEATURE,
+        None,
+        None,
+        default,
+    )
+    return found
+
+
+def check(policy: FilePolicy, where: str) -> None:
+    """A declaration's errors that need no site: raised when policies load."""
+    if not isinstance(policy, FilePolicy):
+        raise TypeError(f"{where}: not a FilePolicy")
+    if policy.storage_class in INTERNAL_CLASSES:
+        raise TypeError(f"{where}: {policy.storage_class} is not a class for policies")
+    for content_type in policy.allowed_types or ():
+        if content_type.count("/") != 1 or content_type in BLOCKED_TYPES:
+            raise TypeError(f"{where}: {content_type!r} is not an allowed MIME type")
+
+
+def resolve(doctype: str | None, field: str | None = None) -> Registered:
+    """The policy of DOCTYPE's FIELD: the field's, the doctype's default, or core's default;
+    Core Settings' tightening applied."""
+    found = declared()
+    registered = (
+        (found.get((doctype, field)) if field else None)
+        or found.get((doctype, None))
+        or found[(None, None)]
+    )
+    return tightened(registered)
+
+
+def by_id(id_: str) -> Registered | None:
+    for registered in declared().values():
+        if registered.id == id_:
+            return tightened(registered)
+    return None
+
+
+def public_default() -> Registered:
+    """Core's policy for a deliberately public upload to a doctype without a policy of its
+    own (a System Manager's website image, BE-FILE-002)."""
+    from @@APP@@.files import files
+
+    return Registered(
+        policy_id(CORE_APP, FRAMEWORK_FEATURE, None, PUBLIC),
+        CORE_APP,
+        FRAMEWORK_FEATURE,
+        None,
+        None,
+        files.PUBLIC_DEFAULT,
+    )
+
+
+def immutable_doctypes() -> frozenset[str]:
+    """Doctypes with a policy whose files become immutable at a state of the record."""
+    return frozenset(
+        r.doctype for r in declared().values() if r.doctype and r.policy.immutable_after
+    )
+
+
+# --- tightening (Core Settings, BE-FILE-006) --------------------------------------------------
+
+
+def _tightening() -> dict[str, Any]:
+    from @@APP@@.interface.settings import settings
+
+    return {row.policy: row for row in settings().file_policy_tightening}
+
+
+def tightened(registered: Registered) -> Registered:
+    row = _tightening().get(registered.id)
+    if row is None:
+        return registered
+    return replace(registered, policy=apply(registered.policy, row))
+
+
+def apply(policy: FilePolicy, row: Any) -> FilePolicy:
+    changes: dict[str, Any] = {}
+    if row.max_size:
+        changes["max_size"] = min(policy.max_size, int(row.max_size))
+    if row.antivirus and _STRICTNESS[Antivirus(row.antivirus)] > _STRICTNESS[policy.antivirus]:
+        changes["antivirus"] = Antivirus(row.antivirus)
+    types = _types(row.allowed_types)
+    if types:
+        changes["allowed_types"] = (
+            types if policy.allowed_types is None else types & policy.allowed_types
+        )
+    return policy.model_copy(update=changes)
+
+
+def _types(text: str | None) -> frozenset[str]:
+    return frozenset(line.strip() for line in (text or "").splitlines() if line.strip())
+
+
+def validate_tightening(rows: list[Any]) -> None:
+    """Core Settings' validate: each row names a policy and only tightens it (BE-FILE-006)."""
+    by_policy = {r.id: r.policy for r in declared().values()}
+    for row in rows:
+        policy = by_policy.get(row.policy)
+        if policy is None:
+            raise FileErrors.POLICY_UNKNOWN(policy=row.policy or "")
+        loosened = (
+            (row.max_size and int(row.max_size) > policy.max_size)
+            or (
+                row.antivirus
+                and _STRICTNESS[Antivirus(row.antivirus)] < _STRICTNESS[policy.antivirus]
+            )
+            or (
+                policy.allowed_types is not None
+                and not _types(row.allowed_types) <= policy.allowed_types
+            )
+        )
+        if loosened:
+            raise FileErrors.POLICY_LOOSENED(policy=row.policy)
+
+
+def forget() -> None:
+    """For tests: load the declarations again."""
+    _DECLARED.clear()

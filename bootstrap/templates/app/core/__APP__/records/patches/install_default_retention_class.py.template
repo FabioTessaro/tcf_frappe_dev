@@ -1,0 +1,12 @@
+"""Install the default retention class, kept until reviewed (guide 304), when missing."""
+
+import frappe
+
+from @@APP@@.records.constants import DEFAULT_CLASS, DEFAULT_RETENTION_CLASS, RETENTION_CLASS
+
+
+def execute() -> None:
+    if not frappe.db.exists(RETENTION_CLASS, DEFAULT_RETENTION_CLASS):
+        doc = frappe.get_doc({"doctype": RETENTION_CLASS, **DEFAULT_CLASS})
+        # perm-bypass: runs during install and migrate, as the system.
+        doc.insert(ignore_permissions=True)

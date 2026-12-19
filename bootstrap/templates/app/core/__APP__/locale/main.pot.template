@@ -56,6 +56,10 @@ msgstr ""
 msgid "A party cannot be its own parent, directly or through others."
 msgstr ""
 
+#: @@APP@@/records/errors.py:23
+msgid "A released hold cannot be changed."
+msgstr ""
+
 #. Description of a DocType
 #: @@APP@@/party/doctype/party_role/party_role.json:4
 msgid "A type a party has (DOM-PTY-003: a party may have several)."
@@ -63,9 +67,23 @@ msgstr ""
 
 #. Option for the 'Status' (Select) field in DocType 'Party'
 #. Label of the is_active (Check) field in DocType 'Party Type'
+#. Option for the 'Status' (Select) field in DocType 'Legal Hold'
 #: @@APP@@/party/doctype/party/party.json:46
 #: @@APP@@/party/doctype/party_type/party_type.json:42
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:38
 msgid "Active"
+msgstr ""
+
+#. Label of the allowed_storage_classes (Small Text) field in DocType
+#. 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:78
+msgid "Allowed storage classes"
+msgstr ""
+
+#. Label of the allowed_types (Small Text) field in DocType 'File Policy
+#. Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:42
+msgid "Allowed types"
 msgstr ""
 
 #. Description of a DocType
@@ -76,6 +94,11 @@ msgstr ""
 #. Description of a DocType
 #: @@APP@@/integration/doctype/integration_client/integration_client.json:5
 msgid "An external system that calls the integration API through its service account (guide 204). Changes are audited as configuration."
+msgstr ""
+
+#. Label of the antivirus (Select) field in DocType 'File Policy Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:34
+msgid "Antivirus"
 msgstr ""
 
 #. Description of a DocType
@@ -98,7 +121,7 @@ msgid "Audit events cannot be changed or deleted."
 msgstr ""
 
 #. Label of the audit_reads (Check) field in DocType 'Classification Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:51
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:54
 msgid "Audit reads"
 msgstr ""
 
@@ -107,6 +130,8 @@ msgstr ""
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:51
 #: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:89
 #: @@APP@@/integration/doctype/integration_client/integration_client.json:106
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:168
+#: @@APP@@/records/doctype/retention_class/retention_class.json:115
 msgid "Auditor"
 msgstr ""
 
@@ -123,7 +148,7 @@ msgstr ""
 #. Label of the capabilities_section (Section Break) field in DocType 'Core
 #. Settings'
 #. Label of the capability_providers (Table) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:36
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:38
 msgid "Capability providers"
 msgstr ""
 
@@ -152,7 +177,11 @@ msgid "Choose one of the options."
 msgstr ""
 
 #. Label of the classification (Link) field in DocType 'Party'
+#. Label of the classification (Link) field in DocType 'Legal Hold'
+#. Label of the classification (Link) field in DocType 'Retention Class'
 #: @@APP@@/party/doctype/party/party.json:68
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:136
+#: @@APP@@/records/doctype/retention_class/retention_class.json:83
 msgid "Classification"
 msgstr ""
 
@@ -162,7 +191,7 @@ msgid "Classification Authorisation"
 msgstr ""
 
 #. Name of a DocType
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:72
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:93
 msgid "Classification Level"
 msgstr ""
 
@@ -190,15 +219,38 @@ msgstr ""
 #. Label of the code (Data) field in DocType 'Classification Level'
 #. Label of the code (Data) field in DocType 'Identifier Type'
 #. Label of the code (Data) field in DocType 'Party Type'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:21
+#. Label of the code (Data) field in DocType 'Retention Class'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:24
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:17
 #: @@APP@@/party/doctype/party_type/party_type.json:18
+#: @@APP@@/records/doctype/retention_class/retention_class.json:23
 msgid "Code"
 msgstr ""
 
 #. Name of a DocType
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:96
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:110
 msgid "Core Settings"
+msgstr ""
+
+#. Description of the 'Retention period' (Int) field in DocType 'Retention
+#. Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:52
+msgid "Counted from the trigger."
+msgstr ""
+
+#. Label of the scope_type (Select) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:61
+msgid "Covers"
+msgstr ""
+
+#. Label of the from_date (Date) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:94
+msgid "Created from"
+msgstr ""
+
+#. Label of the to_date (Date) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:101
+msgid "Created until"
 msgstr ""
 
 #. Label of the data (JSON) field in DocType 'Audit Event'
@@ -207,17 +259,40 @@ msgid "Data"
 msgstr ""
 
 #. Label of the rate_limit_default (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:55
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:69
 msgid "Default (per user)"
 msgstr ""
 
+#. Label of the default_retention_class (Link) field in DocType 'Classification
+#. Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:84
+msgid "Default retention class"
+msgstr ""
+
+#. Label of the description (Small Text) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:40
+msgid "Description"
+msgstr ""
+
 #. Name of a role
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:85
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:106
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:64
 #: @@APP@@/party/doctype/party/party.json:152
 #: @@APP@@/party/doctype/party_member/party_member.json:92
 #: @@APP@@/party/doctype/party_type/party_type.json:73
 msgid "Desk User"
+msgstr ""
+
+#. Label of the disposition (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:74
+msgid "Disposition"
+msgstr ""
+
+#. Option for the 'Covers' (Select) field in DocType 'Legal Hold'
+#. Label of the reference_doctype (Link) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:62
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:70
+msgid "Doctype"
 msgstr ""
 
 #. Label of the ref_name (Dynamic Link) field in DocType 'Audit Event'
@@ -228,6 +303,18 @@ msgstr ""
 #. Label of the ref_doctype (Link) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:108
 msgid "Document type"
+msgstr ""
+
+#. Description of the 'Max size (bytes)' (Int) field in DocType 'File Policy
+#. Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:29
+msgid "Empty: the code's limit."
+msgstr ""
+
+#. Description of the 'Antivirus' (Select) field in DocType 'File Policy
+#. Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:37
+msgid "Empty: the code's mode."
 msgstr ""
 
 #. Label of the enabled (Check) field in DocType 'Integration Client'
@@ -245,14 +332,43 @@ msgid "Event"
 msgstr ""
 
 #. Label of the rate_limit_expensive (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:77
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:91
 msgid "Expensive (per user)"
 msgstr ""
 
 #. Description of the 'Expensive (per user)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:74
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:88
 msgid "Exports, reports, bulk actions."
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:51
+msgid "File Policy Tightening"
+msgstr ""
+
+#. Label of the files_section (Section Break) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:49
+msgid "File policies"
+msgstr ""
+
+#. Label of the file_policy_tightening (Table) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:55
+msgid "File policy tightening"
+msgstr ""
+
+#: @@APP@@/files/errors.py:39
+msgid "File storage is not available. Try again later."
+msgstr ""
+
+#: @@APP@@/files/errors.py:48
+#, python-brace-format
+msgid "Files classified {level} cannot be stored in {storage_class}."
+msgstr ""
+
+#: @@APP@@/files/errors.py:42
+#, python-brace-format
+msgid "Files of type {content_type} cannot be added here."
 msgstr ""
 
 #. Option for the 'Screening status' (Select) field in DocType 'Party'
@@ -264,6 +380,16 @@ msgstr ""
 #. Member'
 #: @@APP@@/party/doctype/party_member/party_member.json:41
 msgid "For example: purchasing contact."
+msgstr ""
+
+#. Description of the 'Default retention class' (Link) field in DocType
+#. 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:86
+msgid "For records of this level that name no retention class (guide 304)."
+msgstr ""
+
+#: @@APP@@/records/errors.py:15
+msgid "Give a retention period of at least one year or month, or keep it permanently."
 msgstr ""
 
 #. Description of a DocType
@@ -278,7 +404,7 @@ msgid "Granted by"
 msgstr ""
 
 #. Label of the rate_limit_guest (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:86
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:100
 msgid "Guest (per IP address)"
 msgstr ""
 
@@ -298,8 +424,13 @@ msgid "Head of one hash chain of Audit Events (SEC-AUD-004)."
 msgstr ""
 
 #. Description of the 'Rank' (Int) field in DocType 'Classification Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:42
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:45
 msgid "Higher is more sensitive."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/records/doctype/retention_class/retention_class.json:5
+msgid "How long records and files are kept, and what happens then (guide 304). Referenced by file policies and classification levels by code."
 msgstr ""
 
 #. Label of the ip (Data) field in DocType 'Audit Event'
@@ -341,7 +472,7 @@ msgstr ""
 
 #. Description of the 'Restricted search' (Check) field in DocType
 #. 'Classification Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:65
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:68
 msgid "Indexed only in restricted search collections (BE-SRCH-100)."
 msgstr ""
 
@@ -368,9 +499,11 @@ msgstr ""
 #. Label of the label (Data) field in DocType 'Classification Level'
 #. Label of the label (Data) field in DocType 'Identifier Type'
 #. Label of the label (Data) field in DocType 'Party Type'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:31
+#. Label of the label (Data) field in DocType 'Retention Class'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:34
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:27
 #: @@APP@@/party/doctype/party_type/party_type.json:28
+#: @@APP@@/records/doctype/retention_class/retention_class.json:33
 msgid "Label"
 msgstr ""
 
@@ -384,9 +517,14 @@ msgstr ""
 msgid "Last sequence number"
 msgstr ""
 
+#. Name of a DocType
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:146
+msgid "Legal Hold"
+msgstr ""
+
 #. Description of the 'Rate limits (requests per minute)' (Section Break) field
 #. in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:45
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:59
 msgid "Limits of the API rate tiers (SEC-RATE-002, guide 307)."
 msgstr ""
 
@@ -402,17 +540,33 @@ msgstr ""
 
 #. Description of the 'Guest (per IP address)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:83
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:97
 msgid "Login and password reset."
+msgstr ""
+
+#. Description of the 'Code' (Data) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:28
+msgid "Lowercase letters, digits and hyphens, starting with a letter. Cannot be changed later."
 msgstr ""
 
 #. Description of the 'Code' (Data) field in DocType 'Classification Level'
 #. Description of the 'Code' (Data) field in DocType 'Identifier Type'
 #. Description of the 'Code' (Data) field in DocType 'Party Type'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:26
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:29
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:22
 #: @@APP@@/party/doctype/party_type/party_type.json:23
 msgid "Lowercase letters, digits and underscores, starting with a letter. Cannot be changed later."
+msgstr ""
+
+#. Description of the 'Allowed types' (Small Text) field in DocType 'File
+#. Policy Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:43
+msgid "MIME types, one per line, among the code's. Empty: the code's types."
+msgstr ""
+
+#. Label of the max_size (Int) field in DocType 'File Policy Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:26
+msgid "Max size (bytes)"
 msgstr ""
 
 #: @@APP@@/party/errors.py:41
@@ -449,6 +603,11 @@ msgstr ""
 msgid "Organisation"
 msgstr ""
 
+#. Label of the hold_owner (Link) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:47
+msgid "Owner"
+msgstr ""
+
 #. Label of the parent_party (Link) field in DocType 'Party'
 #: @@APP@@/party/doctype/party/party.json:61
 msgid "Parent party"
@@ -458,10 +617,14 @@ msgstr ""
 #. Label of the party (Link) field in DocType 'Integration Client'
 #. Name of a DocType
 #. Label of the party (Link) field in DocType 'Party Member'
+#. Option for the 'Covers' (Select) field in DocType 'Legal Hold'
+#. Label of the party (Link) field in DocType 'Legal Hold'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:87
 #: @@APP@@/integration/doctype/integration_client/integration_client.json:41
 #: @@APP@@/party/doctype/party/party.json:130
 #: @@APP@@/party/doctype/party_member/party_member.json:32
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:62
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:86
 msgid "Party"
 msgstr ""
 
@@ -498,18 +661,28 @@ msgstr ""
 msgid "Party type"
 msgstr ""
 
+#. Label of the period_unit (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:57
+msgid "Period unit"
+msgstr ""
+
 #. Option for the 'Kind' (Select) field in DocType 'Party'
 #: @@APP@@/party/doctype/party/party.json:37
 msgid "Person"
 msgstr ""
 
+#. Label of the policy (Data) field in DocType 'File Policy Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:18
+msgid "Policy"
+msgstr ""
+
 #. Label of the portal_section (Section Break) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:24
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:26
 msgid "Portal"
 msgstr ""
 
 #. Label of the portal_name (Data) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:30
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:32
 msgid "Portal name"
 msgstr ""
 
@@ -534,33 +707,75 @@ msgid "Provider app"
 msgstr ""
 
 #. Label of the rank (Int) field in DocType 'Classification Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:38
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:41
 msgid "Rank"
 msgstr ""
 
 #. Label of the rate_limits_section (Section Break) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:48
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:62
 msgid "Rate limits (requests per minute)"
 msgstr ""
 
 #. Description of the 'Default (per user)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:52
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:66
 msgid "Reads."
 msgstr ""
 
 #. Label of the reason (Small Text) field in DocType 'Audit Event'
 #. Label of the reason (Small Text) field in DocType 'Classification
 #. Authorisation'
+#. Label of the reason_section (Section Break) field in DocType 'Legal Hold'
+#. Label of the reason (Small Text) field in DocType 'Legal Hold'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:124
 #: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:42
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:108
 msgid "Reason"
 msgstr ""
 
 #. Label of the record_section (Section Break) field in DocType 'Audit Event'
+#. Option for the 'Covers' (Select) field in DocType 'Legal Hold'
+#. Label of the reference_name (Dynamic Link) field in DocType 'Legal Hold'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:101
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:62
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:78
 msgid "Record"
+msgstr ""
+
+#. Name of a role
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:159
+#: @@APP@@/records/doctype/retention_class/retention_class.json:106
+msgid "Records Manager"
+msgstr ""
+
+#. Description of the 'Created from' (Date) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:96
+msgid "Records of the doctype created on or after this date. Empty: from the start."
+msgstr ""
+
+#. Description of the 'Created until' (Date) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:103
+msgid "Records of the doctype created on or before this date. Empty: to this day and after."
+msgstr ""
+
+#: @@APP@@/records/errors.py:24
+msgid "Release this hold before deleting it."
+msgstr ""
+
+#. Option for the 'Status' (Select) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:38
+msgid "Released"
+msgstr ""
+
+#. Label of the released_by (Link) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:129
+msgid "Released by"
+msgstr ""
+
+#. Label of the released_on (Datetime) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:123
+msgid "Released on"
 msgstr ""
 
 #. Label of the request_section (Section Break) field in DocType 'Audit Event'
@@ -581,7 +796,7 @@ msgstr ""
 
 #. Label of the requires_authorisation (Check) field in DocType 'Classification
 #. Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:57
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:60
 msgid "Requires authorisation"
 msgstr ""
 
@@ -593,8 +808,18 @@ msgstr ""
 
 #. Label of the restricted_search (Check) field in DocType 'Classification
 #. Level'
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:63
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:66
 msgid "Restricted search"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/records/doctype/retention_class/retention_class.json:93
+msgid "Retention Class"
+msgstr ""
+
+#. Label of the retention_period (Int) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:49
+msgid "Retention period"
 msgstr ""
 
 #. Label of the member_role (Data) field in DocType 'Party Member'
@@ -602,8 +827,14 @@ msgstr ""
 msgid "Role in the party"
 msgstr ""
 
+#: @@APP@@/records/errors.py:21
+msgid "Say which records this hold covers."
+msgstr ""
+
 #. Label of the scope (Data) field in DocType 'Integration Client Scope'
+#. Label of the scope_section (Section Break) field in DocType 'Legal Hold'
 #: @@APP@@/integration/doctype/integration_client_scope/integration_client_scope.json:14
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:56
 msgid "Scope"
 msgstr ""
 
@@ -639,14 +870,23 @@ msgstr ""
 msgid "Set by the party_screening capability (DOM-PTY-010)."
 msgstr ""
 
+#: @@APP@@/files/errors.py:73
+#, python-brace-format
+msgid "Settings may only tighten the file policy {policy}, not loosen it."
+msgstr ""
+
 #. Description of a DocType
 #: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:4
 msgid "Settings of the core app, changed by administrators at runtime (DOM-SET-001)."
 msgstr ""
 
 #. Description of the 'Portal' (Section Break) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:21
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:23
 msgid "Shown to everyone, signed in or not (DOM-SET-004, guide 32)."
+msgstr ""
+
+#: @@APP@@/files/errors.py:67
+msgid "Some parts of the file have not been uploaded yet."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:194
@@ -662,7 +902,9 @@ msgid "Something went wrong. Try again later."
 msgstr ""
 
 #. Label of the status (Select) field in DocType 'Party'
+#. Label of the status (Select) field in DocType 'Legal Hold'
 #: @@APP@@/party/doctype/party/party.json:48
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:37
 msgid "Status"
 msgstr ""
 
@@ -672,6 +914,18 @@ msgstr ""
 msgid "Status code"
 msgstr ""
 
+#. Label of the storage_section (Section Break) field in DocType
+#. 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:73
+msgid "Storage and retention"
+msgstr ""
+
+#. Description of the 'Allowed storage classes' (Small Text) field in DocType
+#. 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:79
+msgid "Storage classes files of this level may be stored in, one per line (DOM-CLS-005). Empty: every class."
+msgstr ""
+
 #. Label of the stream (Link) field in DocType 'Audit Event'
 #. Label of the stream (Data) field in DocType 'Audit Stream'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:173
@@ -679,18 +933,25 @@ msgstr ""
 msgid "Stream"
 msgstr ""
 
+#. Description of a DocType
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:5
+msgid "Suspends the disposition and change of the records it covers while active (guide 304, SEC-REC-004)."
+msgstr ""
+
 #. Name of a role
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:212
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:47
 #: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:80
-#: @@APP@@/classification/doctype/classification_level/classification_level.json:76
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:97
 #: @@APP@@/integration/doctype/integration_client/integration_client.json:97
 #: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:61
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:46
 #: @@APP@@/party/doctype/party/party.json:134
 #: @@APP@@/party/doctype/party_member/party_member.json:74
 #: @@APP@@/party/doctype/party_type/party_type.json:55
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:102
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:150
+#: @@APP@@/records/doctype/retention_class/retention_class.json:97
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:116
 msgid "System Manager"
 msgstr ""
 
@@ -721,6 +982,7 @@ msgid "The client's own rate limit (SEC-RATE-001, tier integration)."
 msgstr ""
 
 #: @@APP@@/classification/errors.py:27 @@APP@@/party/errors.py:30
+#: @@APP@@/records/errors.py:22
 msgid "The end date cannot be before the start date."
 msgstr ""
 
@@ -728,6 +990,27 @@ msgstr ""
 #. Client'
 #: @@APP@@/integration/doctype/integration_client/integration_client.json:27
 msgid "The external system, e.g. the supplier's ERP."
+msgstr ""
+
+#: @@APP@@/files/errors.py:53
+msgid "The file contains a virus and cannot be opened."
+msgstr ""
+
+#: @@APP@@/files/errors.py:52
+msgid "The file is being checked for viruses. Try again shortly."
+msgstr ""
+
+#: @@APP@@/files/errors.py:55
+msgid "The file is too large to be checked for viruses and cannot be opened."
+msgstr ""
+
+#: @@APP@@/files/errors.py:44
+#, python-brace-format
+msgid "The file is too large: use at most {limit}."
+msgstr ""
+
+#: @@APP@@/files/errors.py:60
+msgid "The file's contents do not match what was uploaded. Upload it again."
 msgstr ""
 
 #. Description of a DocType
@@ -750,8 +1033,13 @@ msgstr ""
 msgid "The party type {party_type} is not active."
 msgstr ""
 
+#. Description of the 'Policy' (Data) field in DocType 'File Policy Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:21
+msgid "The policy's id, e.g. @@APP@@.files:Communication."
+msgstr ""
+
 #. Description of the 'Portal name' (Data) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:27
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:29
 msgid "The portal's name in the browser tab and the header. Empty: the portal's built-in name."
 msgstr ""
 
@@ -767,6 +1055,16 @@ msgstr ""
 msgid "The validation pattern is not a valid regular expression."
 msgstr ""
 
+#: @@APP@@/files/errors.py:71
+#, python-brace-format
+msgid "There is no file policy {policy}."
+msgstr ""
+
+#: @@APP@@/files/errors.py:75
+#, python-brace-format
+msgid "There is no storage class {storage_class}."
+msgstr ""
+
 #: @@APP@@/integration/errors.py:31
 msgid "This Idempotency-Key was already used for a different request."
 msgstr ""
@@ -780,12 +1078,24 @@ msgstr ""
 msgid "This field is required."
 msgstr ""
 
+#: @@APP@@/files/errors.py:58
+msgid "This file cannot be changed: upload a new one instead."
+msgstr ""
+
 #: @@APP@@/account/errors.py:12
 msgid "This language is not available."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:190
 msgid "This record does not exist or you cannot see it."
+msgstr ""
+
+#: @@APP@@/records/errors.py:19
+msgid "This record is under legal hold: it cannot be changed or deleted."
+msgstr ""
+
+#: @@APP@@/files/errors.py:66
+msgid "This upload does not exist or has expired."
 msgstr ""
 
 #: @@APP@@/classification/errors.py:40
@@ -800,9 +1110,25 @@ msgstr ""
 msgid "This value is not valid."
 msgstr ""
 
+#. Description of the 'File policies' (Section Break) field in DocType 'Core
+#. Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:50
+msgid "Tighten the file policies of the code (BE-FILE-006): never looser than the code."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:4
+msgid "Tightens one file policy of the code (BE-FILE-006): a lower size limit, a stricter antivirus mode, fewer types. Never looser than the code."
+msgstr ""
+
 #. Label of the timestamp (Datetime) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:57
 msgid "Timestamp (UTC)"
+msgstr ""
+
+#. Label of the title (Data) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:30
+msgid "Title"
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:196
@@ -815,10 +1141,23 @@ msgstr ""
 msgid "Trace id"
 msgstr ""
 
+#. Label of the trigger (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:66
+msgid "Trigger"
+msgstr ""
+
 #. Label of the roles_section (Section Break) field in DocType 'Party'
 #. Label of the roles (Table) field in DocType 'Party'
 #: @@APP@@/party/doctype/party/party.json:75
 msgid "Types"
+msgstr ""
+
+#: @@APP@@/files/errors.py:68
+msgid "Upload this file in one request."
+msgstr ""
+
+#: @@APP@@/files/errors.py:69
+msgid "Upload this file in parts."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:220
@@ -843,6 +1182,10 @@ msgstr ""
 #: @@APP@@/sdk/errors.py:218
 #, python-brace-format
 msgid "Use at most {limit} characters."
+msgstr ""
+
+#: @@APP@@/records/errors.py:12
+msgid "Use lowercase letters, digits and hyphens, starting with a letter."
 msgstr ""
 
 #: @@APP@@/classification/errors.py:24 @@APP@@/party/errors.py:24
@@ -903,8 +1246,17 @@ msgstr ""
 
 #. Description of the 'Capability providers' (Section Break) field in DocType
 #. 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:33
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:35
 msgid "When several installed apps provide a capability, the one chosen here serves it (DOM-CAP-004)."
+msgstr ""
+
+#: @@APP@@/files/errors.py:63
+msgid "Whether a file is public is decided by where it is attached."
+msgstr ""
+
+#. Description of the 'Owner' (Link) field in DocType 'Legal Hold'
+#: @@APP@@/records/doctype/legal_hold/legal_hold.json:51
+msgid "Who answers for this hold."
 msgstr ""
 
 #. Description of the 'Reason' (Small Text) field in DocType 'Classification
@@ -914,12 +1266,12 @@ msgid "Why this person needs access, e.g. the export licence or contract."
 msgstr ""
 
 #. Label of the rate_limit_write (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:64
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:78
 msgid "Write (per user)"
 msgstr ""
 
 #. Description of the 'Write (per user)' (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:61
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:75
 msgid "Writes."
 msgstr ""
 
@@ -949,9 +1301,35 @@ msgstr ""
 msgid "action"
 msgstr ""
 
+#. Option for the 'Disposition' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:75
+msgid "anonymise"
+msgstr ""
+
+#. Option for the 'Disposition' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:75
+msgid "archive"
+msgstr ""
+
+#. Option for the 'Antivirus' (Select) field in DocType 'File Policy
+#. Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:35
+msgid "async"
+msgstr ""
+
+#. Option for the 'Trigger' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:67
+msgid "closure"
+msgstr ""
+
 #. Option for the 'Category' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:49
 msgid "configuration"
+msgstr ""
+
+#. Option for the 'Trigger' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:67
+msgid "creation"
 msgstr ""
 
 #. Option for the 'Category' (Select) field in DocType 'Audit Event'
@@ -964,6 +1342,21 @@ msgstr ""
 msgid "desk"
 msgstr ""
 
+#. Option for the 'Disposition' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:75
+msgid "destroy"
+msgstr ""
+
+#. Option for the 'Trigger' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:67
+msgid "end of contract"
+msgstr ""
+
+#. Option for the 'Trigger' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:67
+msgid "end of product life"
+msgstr ""
+
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:95
 msgid "integration"
@@ -972,6 +1365,16 @@ msgstr ""
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:95
 msgid "job"
+msgstr ""
+
+#. Option for the 'Period unit' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:58
+msgid "months"
+msgstr ""
+
+#. Option for the 'Period unit' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:58
+msgid "permanent"
 msgstr ""
 
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
@@ -984,6 +1387,22 @@ msgstr ""
 msgid "read"
 msgstr ""
 
+#. Option for the 'Trigger' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:67
+msgid "release"
+msgstr ""
+
+#. Option for the 'Antivirus' (Select) field in DocType 'File Policy
+#. Tightening'
+#: @@APP@@/@@APP@@_shared/doctype/file_policy_tightening/file_policy_tightening.json:35
+msgid "required"
+msgstr ""
+
+#. Option for the 'Disposition' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:75
+msgid "review"
+msgstr ""
+
 #. Option for the 'Category' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:49
 msgid "security"
@@ -992,6 +1411,11 @@ msgstr ""
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:95
 msgid "system"
+msgstr ""
+
+#. Option for the 'Period unit' (Select) field in DocType 'Retention Class'
+#: @@APP@@/records/doctype/retention_class/retention_class.json:58
+msgid "years"
 msgstr ""
 
 #: @@APP@@/classification/errors.py:30

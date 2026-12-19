@@ -1,0 +1,456 @@
+"""Stored files: placing uploads in the object store, releasing scanned files, following their
+record (guide 208).
+
+Every way in ends here: Frappe's `write_file` hook (Desk, email, `File` documents with content),
+`store` (code and the portal's upload endpoint) and the large-file transfers (`transfer.py`).
+A file's object key is `<class>/<app>/<feature>/<id>` (BE-FILE-003); its URL is Frappe's own
+form with the id first (`/private/files/<id>/<name>`), answered by `download.answer`.
+"""
+
+from __future__ import annotations
+
+import io
+import uuid
+from dataclasses import dataclass
+from typing import IO, Any
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import now_datetime
+
+from @@APP@@.audit import service as audit
+from @@APP@@.files import checks, policies, store
+from @@APP@@.files.constants import (
+    GENERIC_TYPE,
+    PRIVATE_PREFIX,
+    PUBLIC,
+    PUBLIC_PREFIX,
+    QUARANTINE,
+)
+from @@APP@@.files.policies import Registered
+from @@APP@@.sdk import classification
+from @@APP@@.sdk.files import Antivirus, FileRef, Source
+
+FILE = "File"
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where and how one upload is stored."""
+
+    registered: Registered
+    source: Source
+    antivirus: Antivirus
+    level: str
+    object_id: str
+    place_class: str
+
+    @property
+    def target_class(self) -> str:
+        return self.registered.policy.storage_class
+
+    @property
+    def key(self) -> str:
+        return key_for(self.place_class, self.registered, self.object_id)
+
+
+def key_for(storage_class: str, registered: Registered, object_id: str) -> str:
+    return f"{storage_class}/{registered.app}/{registered.feature}/{object_id}"
+
+
+def registered_for(doc: Any) -> Registered:
+    """DOC's policy. A System Manager's deliberately public upload to a doctype without a
+    policy of its own is public content (BE-FILE-002)."""
+    registered = policies.resolve(doc.get("attached_to_doctype"), doc.get("attached_to_field"))
+    if (
+        registered.doctype is None
+        and doc.flags.get("public_requested")
+        and "System Manager" in frappe.get_roles()
+    ):
+        return policies.public_default()
+    return registered
+
+
+def place(doc: Any, size: int | None, head: bytes) -> tuple[Placement, str]:
+    """Check an upload against its policy and decide where it goes; return the placement and
+    the detected type. SIZE None: not known yet (a stream, checked once stored)."""
+    registered = registered_for(doc)
+    policy = registered.policy
+    if size is not None:
+        checks.check_size(policy, size)
+    content_type = checks.detect(head, doc.file_name or "") if head else GENERIC_TYPE
+    if head:
+        checks.check_type(policy, content_type)
+    source = checks.source_of(doc)
+    antivirus = checks.antivirus_for(policy, source)
+    level = checks.level_for(policy, doc.get("attached_to_doctype"), doc.get("attached_to_name"))
+    checks.check_class(level, policy.storage_class)
+    placement = Placement(
+        registered=registered,
+        source=source,
+        antivirus=antivirus,
+        level=level,
+        object_id=uuid.uuid4().hex,
+        place_class=QUARANTINE if antivirus != Antivirus.OFF else policy.storage_class,
+    )
+    return placement, content_type
+
+
+def file_url(placement: Placement, file_name: str) -> str:
+    prefix = PUBLIC_PREFIX if placement.target_class == PUBLIC else PRIVATE_PREFIX
+    return f"{prefix}{placement.object_id}/{file_name}"
+
+
+def apply(
+    doc: Any,
+    placement: Placement,
+    *,
+    content_type: str,
+    sha256: str | None,
+    etag: str,
+    size: int,
+    transfer_status: str = "stored",
+) -> None:
+    """Set the stored object's fields on DOC (not saved)."""
+    scanned = placement.antivirus != Antivirus.OFF
+    doc.update(
+        {
+            "file_url": file_url(placement, doc.file_name),
+            "is_private": 0 if placement.target_class == PUBLIC else 1,
+            "object_id": placement.object_id,
+            "object_key": placement.key,
+            "storage_class": placement.place_class,
+            "target_class": placement.target_class,
+            "content_type": content_type,
+            "sha256": sha256,
+            "content_hash": sha256,
+            "etag": etag,
+            "file_size": size,
+            "verified_on": now_datetime() if sha256 else None,
+            "scan_status": "pending" if scanned else "not_required",
+            "scan_required": int(placement.antivirus == Antivirus.REQUIRED),
+            "transfer_status": transfer_status,
+            "source": placement.source,
+            "policy": placement.registered.id,
+            "classification": placement.level,
+            "retention_class": placement.registered.policy.retention_class,
+        }
+    )
+
+
+def write(doc: Document) -> dict[str, str]:
+    """Frappe's `write_file` hook for a File with content: check, store, set its fields."""
+    content = doc._content
+    if isinstance(content, str):
+        content = content.encode()
+    placement, content_type = place(doc, len(content), content[: checks.HEAD_BYTES])
+    sha256, etag, size = store.put(
+        store.bucket(placement.place_class), placement.key, content, content_type
+    )
+    apply(doc, placement, content_type=content_type, sha256=sha256, etag=etag, size=size)
+    after_store(doc)
+    return {"file_url": doc.file_url, "file_name": doc.file_name}
+
+
+def after_store(doc: Any) -> None:
+    """Once stored: queue the scan after commit; delete the object if the insert rolls back."""
+    if doc.scan_status == "pending":
+        from @@APP@@.files import scan
+
+        scan.enqueue(str(doc.name))
+    bucket, key = store.bucket(doc.storage_class), doc.object_key
+    frappe.db.after_rollback.add(lambda: store.delete(bucket, key))
+
+
+def store_file(
+    content: bytes | IO[bytes],
+    *,
+    doctype: str,
+    name: str,
+    field: str | None,
+    file_name: str,
+    source: Source,
+    public: bool = False,
+) -> Document:
+    """A new File of the record DOCTYPE NAME holding CONTENT, under its policy."""
+    doc = frappe.get_doc(
+        {
+            "doctype": FILE,
+            "file_name": file_name,
+            "attached_to_doctype": doctype,
+            "attached_to_name": name,
+            "attached_to_field": field,
+            "is_private": 0 if public else 1,
+        }
+    )
+    doc.flags.file_source = source
+    doc.flags.public_requested = public
+    if isinstance(content, bytes):
+        doc.content = content
+    else:
+        _store_stream(doc, content)
+    # perm-bypass: the caller checked the user's right to add files to the record.
+    doc.insert(ignore_permissions=True)
+    return doc
+
+
+def _store_stream(doc: Any, content: IO[bytes]) -> None:
+    head = content.read(checks.HEAD_BYTES)
+    placement, content_type = place(doc, None, head)
+    joined: IO[bytes] = _Joined(head, content)  # type: ignore[assignment]  # a raw binary stream
+    bucket = store.bucket(placement.place_class)
+    sha256, etag, size = store.put(bucket, placement.key, joined, content_type)
+    try:
+        checks.check_size(placement.registered.policy, size)
+    except Exception:
+        store.delete(bucket, placement.key)
+        raise
+    apply(doc, placement, content_type=content_type, sha256=sha256, etag=etag, size=size)
+    doc.flags.stored_object = True
+
+
+class _Joined(io.RawIOBase):
+    """HEAD followed by the rest of STREAM, as one readable stream."""
+
+    def __init__(self, head: bytes, stream: IO[bytes]) -> None:
+        self._head = head
+        self._stream = stream
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:
+        if self._head:
+            if size < 0:
+                chunk, self._head = self._head + self._stream.read(), b""
+                return chunk
+            chunk, self._head = self._head[:size], self._head[size:]
+            return chunk
+        return self._stream.read(size)
+
+
+def load(name: str) -> Document:
+    return frappe.get_doc(FILE, name)
+
+
+def ref(doc: Any) -> FileRef:
+    return FileRef(
+        name=str(doc.name),
+        file_name=str(doc.file_name),
+        file_url=str(doc.file_url),
+        size=int(doc.file_size or 0),
+        content_type=str(doc.get("content_type") or GENERIC_TYPE),
+        sha256=doc.get("sha256") or None,
+        scan_status=doc.get("scan_status") or "not_required",
+        transfer_status=doc.get("transfer_status") or "",
+        classification=doc.get("classification") or None,
+    )
+
+
+def read_all(doc: Any) -> bytes:
+    return store.read(store.bucket(doc.storage_class), doc.object_key)
+
+
+def open_stream(name: str) -> IO[bytes]:
+    from @@APP@@.files import download
+
+    doc = load(name)
+    download.check_readable(doc)
+    return store.stream(store.bucket(doc.storage_class), doc.object_key)
+
+
+def delete_object(doc: Any) -> None:
+    """Delete DOC's object and derived objects, unless another File holds the same object."""
+    if not doc.get("object_key"):
+        return
+    shared = frappe.db.exists(FILE, {"object_key": doc.object_key, "name": ["!=", doc.name]})
+    if not shared:
+        store.delete(store.bucket(doc.storage_class), doc.object_key)
+
+
+def copy_for(doc: Any) -> None:
+    """A File copied from another (`create_attachment_copy`, a library file): its own object,
+    under the policy of its new record."""
+    source = frappe.db.get_value(
+        FILE,
+        {"object_id": doc.object_id},
+        ["storage_class", "object_key", "content_type", "sha256", "file_size"],
+        as_dict=True,
+    )
+    if not source:
+        return
+    placement, _ = place(doc, int(source.file_size or 0), b"")
+    checks.check_type(placement.registered.policy, source.content_type or GENERIC_TYPE)
+    bucket = store.bucket(placement.place_class)
+    etag = store.copy(store.bucket(source.storage_class), source.object_key, bucket, placement.key)
+    apply(
+        doc,
+        placement,
+        content_type=source.content_type or GENERIC_TYPE,
+        sha256=source.sha256,
+        etag=etag,
+        size=int(source.file_size or 0),
+    )
+    # Scanned again under its new policy, like any upload.
+    after_store(doc)
+
+
+def release(name: str, scan_status: str) -> None:
+    """Move a scanned file from quarantine to its target class (guide 208 §4) and record it."""
+    doc = load(name)
+    registered = policies.by_id(doc.policy) or policies.resolve(
+        doc.attached_to_doctype, doc.attached_to_field
+    )
+    old_bucket, old_key = store.bucket(doc.storage_class), doc.object_key
+    target = doc.target_class or registered.policy.storage_class
+    key = key_for(target, registered, doc.object_id)
+    etag = store.copy(old_bucket, old_key, store.bucket(target), key)
+    frappe.db.set_value(
+        FILE,
+        doc.name,
+        {"storage_class": target, "object_key": key, "etag": etag, "scan_status": scan_status},
+        update_modified=False,
+    )
+    doc.reload()
+    audit.record(
+        "released",
+        category="data",
+        doc=doc,
+        data={"scan_status": scan_status, "storage_class": target},
+    )
+    frappe.db.after_commit.add(lambda: store.delete(old_bucket, old_key))
+
+
+# --- following the record (doc_events "*") ---------------------------------------------------
+
+
+def follow(doc: Document, method: str | None = None) -> None:
+    """After a record's save or submit: its files' classification follows its level, they
+    become immutable at the policy's state, and files its Attach fields just took (uploaded
+    before the record existed) move under the field's policy."""
+    if doc.doctype == FILE or doc.flags.get("in_file_follow"):
+        return
+    if classification.is_classified(doc.doctype):
+        _raise_classification(doc)
+    if doc.doctype in policies.immutable_doctypes():
+        _make_immutable(doc)
+    _adopt_attach_fields(doc)
+
+
+def _attached(doc: Document, **filters: Any) -> list[Any]:
+    rows: list[Any] = frappe.get_all(
+        FILE,
+        filters={
+            "attached_to_doctype": doc.doctype,
+            "attached_to_name": doc.name,
+            "object_key": ["is", "set"],
+            **filters,
+        },
+        fields=[
+            "name",
+            "classification",
+            "target_class",
+            "policy",
+            "attached_to_field",
+            "immutable",
+        ],
+    )
+    return rows
+
+
+def _raise_classification(doc: Document) -> None:
+    before = doc.get_doc_before_save()
+    level = classification.level_of(doc)
+    if before is None or not level or classification.level_of(before) == level:
+        return
+    for row in _attached(doc):
+        raised = checks.highest([row.classification, level])
+        if raised == row.classification:
+            continue
+        checks.check_class(raised or level, row.target_class)
+        frappe.db.set_value(FILE, row.name, "classification", raised, update_modified=False)
+        audit.record(
+            "classification_raised",
+            category="data",
+            doc=frappe.get_doc(FILE, row.name),
+            data={"from": row.classification, "to": raised},
+        )
+
+
+def _make_immutable(doc: Document) -> None:
+    for row in _attached(doc, immutable=0):
+        registered = policies.by_id(row.policy)
+        state = registered.policy.immutable_after if registered else None
+        if state and reached(doc, state):
+            frappe.db.set_value(FILE, row.name, "immutable", 1, update_modified=False)
+            audit.record(
+                "made_immutable",
+                category="data",
+                doc=frappe.get_doc(FILE, row.name),
+                data={"state": state},
+            )
+
+
+def reached(doc: Any, state: str) -> bool:
+    """Whether DOC is in STATE: "submitted" (docstatus 1), or its workflow_state or status."""
+    if state == "submitted":
+        return int(doc.docstatus or 0) == 1
+    return state in (doc.get("workflow_state"), doc.get("status"))
+
+
+def _adopt_attach_fields(doc: Document) -> None:
+    fields = [
+        df.fieldname
+        for df in doc.meta.get("fields", {"fieldtype": ["in", ["Attach", "Attach Image"]]})
+        if doc.has_value_changed(df.fieldname) and doc.get(df.fieldname)
+    ]
+    for field in fields:
+        for row in _attached(doc, attached_to_field=field):
+            registered = policies.resolve(doc.doctype, field)
+            if row.policy != registered.id:
+                adopt(str(row.name))
+
+
+def adopt(name: str) -> None:
+    """Move FILE under the policy of the field it is now attached to: checked again, stored
+    under the field's class and key."""
+    doc = load(name)
+    placement, _ = place(doc, int(doc.file_size or 0), b"")
+    checks.check_type(placement.registered.policy, doc.content_type or GENERIC_TYPE)
+    status = doc.scan_status
+    if status in ("pending", "infected"):
+        destination = QUARANTINE  # still waiting, or never released
+    elif status == "not_required" and placement.antivirus != Antivirus.OFF:
+        destination, status = QUARANTINE, "pending"  # the new policy wants a scan
+    else:
+        destination = placement.target_class
+    old_bucket, old_key = store.bucket(doc.storage_class), doc.object_key
+    key = key_for(destination, placement.registered, doc.object_id)
+    moved = (old_bucket, old_key) != (store.bucket(destination), key)
+    etag = store.copy(old_bucket, old_key, store.bucket(destination), key) if moved else doc.etag
+    frappe.db.set_value(
+        FILE,
+        name,
+        {
+            "storage_class": destination,
+            "object_key": key,
+            "target_class": placement.target_class,
+            "etag": etag,
+            "scan_status": status,
+            "policy": placement.registered.id,
+            "classification": placement.level,
+            "retention_class": placement.registered.policy.retention_class,
+            "scan_required": int(placement.antivirus == Antivirus.REQUIRED),
+            "is_private": 0 if placement.target_class == PUBLIC else 1,
+        },
+        update_modified=False,
+    )
+    audit.record(
+        "adopted", category="data", doc=load(name), data={"policy": placement.registered.id}
+    )
+    if moved:
+        frappe.db.after_commit.add(lambda: store.delete(old_bucket, old_key))
+    if status == "pending":
+        from @@APP@@.files import scan
+
+        scan.enqueue(name)

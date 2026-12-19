@@ -1,8 +1,8 @@
 """Request hooks of the core app (ADR 0005): trace ids, the request guard, response headers.
 
 - `before_request`: takes the client's `X-Trace-Id` or creates one (SYS-LIFE-001), answers the
-  health URL (SEC-OBS-007), hands integration URLs to the router (BE-API-010), then the request
-  guard (SEC-MOD-020) and the Desk gate (SYS-ACC-008).
+  health URL (SEC-OBS-007) and stored files' URLs (guide 208), hands integration URLs to the
+  router (BE-API-010), then the request guard (SEC-MOD-020) and the Desk gate (SYS-ACC-008).
 - `guard` also runs as an auth hook: Frappe authenticates API keys and tokens after the
   before_request hooks, so service accounts are only known there.
 - `after_request`: `X-Trace-Id`, `X-Build-Id` (CT-BOOT-003) and the security headers
@@ -26,6 +26,8 @@ from werkzeug.utils import redirect  # type: ignore[import-not-found]  # werkzeu
 from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
 from @@APP@@.audit.denials import record_denial
+from @@APP@@.files import download
+from @@APP@@.files import store as file_store
 from @@APP@@.health import endpoint as health
 from @@APP@@.integration import router
 from @@APP@@.integration.constants import EXT_PREFIX
@@ -53,27 +55,33 @@ AUTH_AND_REALTIME = frozenset(
 
 _METHOD_PATH = re.compile(r"^/api/(?:v1/|v2/)?method/([^/]+)/?$")
 
-# The portal loads only its own files (FE-COMP-012), so it needs no other origin.
-PORTAL_CSP = "; ".join(
-    [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self'",
-        "img-src 'self' data: blob:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    ]
-)
+
+# The portal loads only its own files (FE-COMP-012); stored files come from the object store's
+# origin through signed links (guide 208), so images, media and uploads also reach that origin.
+def portal_csp(store_origin: str | None) -> str:
+    store = f" {store_origin}" if store_origin else ""
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self'",
+            f"img-src 'self' data: blob:{store}",
+            f"media-src 'self' blob:{store}",
+            "font-src 'self'",
+            f"connect-src 'self'{store}",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
 
 
 def before_request() -> None:
     request = frappe.local.request
     set_trace_id(request.headers.get(TRACE_HEADER))
     health.answer()
+    download.answer()
     router.route()
     guard()
     desk_gate()
@@ -138,7 +146,7 @@ def after_request(response: Response, request: Request) -> None:
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     if request.path == PORTAL_PATH or request.path.startswith(f"{PORTAL_PATH}/"):
-        headers["Content-Security-Policy"] = PORTAL_CSP
+        headers["Content-Security-Policy"] = portal_csp(file_store.public_origin())
     else:
         # Desk and the website keep Frappe's pages; only framing by other sites is closed.
         headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")

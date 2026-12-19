@@ -28,4 +28,53 @@ def core_health(context: object) -> None:
         raise SystemExit(1)
 
 
-commands = [core_health]
+@click.group("core-files")  # type: ignore[untyped-decorator]  # click is untyped here
+def core_files() -> None:
+    """File storage of the core app (guide 208)."""
+
+
+@core_files.command("setup")  # type: ignore[untyped-decorator]  # click is untyped here
+@click.option(  # type: ignore[untyped-decorator]  # click is untyped here
+    "--origin", "origins", multiple=True, help="Another origin browsers upload from."
+)
+@pass_context  # type: ignore[untyped-decorator]  # Frappe is untyped
+def files_setup(context: object, origins: tuple[str, ...]) -> None:
+    """Create the missing buckets and let the site's origin upload to them (CORS)."""
+    from frappe.utils import get_url
+
+    from @@APP@@.files import store
+
+    site = get_site(context)
+    with frappe.init_site(site):
+        frappe.connect()
+        try:
+            if not store.configured():
+                click.echo(json.dumps({"site": site, "skipped": "no object store configured"}))
+                return
+            created = store.ensure_buckets([get_url(), *origins])
+        finally:
+            frappe.destroy()
+    click.echo(json.dumps({"site": site, "buckets_created": created}))
+
+
+@core_files.command("migrate")  # type: ignore[untyped-decorator]  # click is untyped here
+@click.option("--dry-run", is_flag=True, help="Only count the files on disk.")  # type: ignore[untyped-decorator]
+@pass_context  # type: ignore[untyped-decorator]  # Frappe is untyped
+def files_migrate(context: object, dry_run: bool) -> None:
+    """Move the files still on the server's disk into the object store."""
+    from @@APP@@.files import migrate
+
+    site = get_site(context)
+    with frappe.init_site(site):
+        frappe.connect()
+        frappe.set_user("Administrator")
+        try:
+            result = migrate.migrate(dry_run=dry_run)
+        finally:
+            frappe.destroy()
+    click.echo(json.dumps({"site": site, "dry_run": dry_run, **result}, default=str))
+    if result["skipped"]:
+        raise SystemExit(1)
+
+
+commands = [core_health, core_files]

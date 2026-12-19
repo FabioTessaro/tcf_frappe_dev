@@ -13,7 +13,8 @@ Which doctypes, and as what:
   (category `configuration`, SEC-AUD-001): catalogues, memberships, authorisations;
 - a doctype its feature's `constants.py` lists in `AUDIT_EXCLUDED`, with a reason, is not
   audited, and so not searchable (BE-SRCH-011, 012): caches, transient queues;
-- Frappe's own access configuration (`FRAMEWORK_CONFIGURATION`) is configuration too.
+- Frappe's own access configuration (`FRAMEWORK_CONFIGURATION`) is configuration too, and
+  Frappe's File (`FRAMEWORK_DATA`) is business data.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import frappe
 from frappe.model.document import Document
 
 from @@APP@@.audit import service
-from @@APP@@.audit.constants import FRAMEWORK_APPS, FRAMEWORK_CONFIGURATION
+from @@APP@@.audit.constants import FRAMEWORK_APPS, FRAMEWORK_CONFIGURATION, FRAMEWORK_DATA
 
 Kind = Literal["data", "configuration"]
 
@@ -71,6 +72,8 @@ def kind_of(doctype: str) -> Kind | None:
     """How changes of DOCTYPE are audited, or None when they are not."""
     if doctype in FRAMEWORK_CONFIGURATION:
         return "configuration"
+    if doctype in FRAMEWORK_DATA:
+        return "data"
     return _declared_kind(doctype)
 
 

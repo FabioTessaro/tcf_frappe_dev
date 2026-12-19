@@ -1,0 +1,24 @@
+"""Error codes of records management (guide 30, guide 304)."""
+
+from frappe.utils.translations import N_
+
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class RecordsErrors(ErrorCatalog):
+    namespace = "core.records"
+
+    CODE_INVALID = ErrorCode(
+        422, N_("Use lowercase letters, digits and hyphens, starting with a letter.")
+    )
+    PERIOD_REQUIRED = ErrorCode(
+        422, N_("Give a retention period of at least one year or month, or keep it permanently.")
+    )
+    # SEC-REC-004: records under legal hold are neither changed nor disposed of.
+    LEGAL_HOLD = ErrorCode(
+        409, N_("This record is under legal hold: it cannot be changed or deleted.")
+    )
+    HOLD_SCOPE_INCOMPLETE = ErrorCode(422, N_("Say which records this hold covers."))
+    HOLD_PERIOD_INVALID = ErrorCode(422, N_("The end date cannot be before the start date."))
+    HOLD_RELEASED = ErrorCode(409, N_("A released hold cannot be changed."))
+    HOLD_ACTIVE = ErrorCode(409, N_("Release this hold before deleting it."))

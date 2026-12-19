@@ -3,6 +3,10 @@
 
 from frappe.model.document import Document
 
+from @@APP@@.files import policies
+
 
 class CoreSettings(Document):  # type: ignore[misc]  # Frappe is untyped
-    pass
+    def validate(self) -> None:
+        # Settings tighten the code's file policies, never loosen them (BE-FILE-006).
+        policies.validate_tightening(list(self.get("file_policy_tightening")))

@@ -2,7 +2,7 @@
 @@# Keys merged into the MAIN site's site_config.json by ./initialize.sh on
 @@# every run (existing keys not listed here are left alone).
 @@# Must render to a valid JSON object. Values come from .env:
-@@#   @@SITE_NAME@@ @@DEVELOPER_MODE@@ (0/1) @@SEAWEEDFS_ENDPOINT@@
+@@#   @@SITE_NAME@@ @@DEVELOPER_MODE@@ (0/1) @@SEAWEEDFS_ENDPOINT@@ @@SEAWEEDFS_PUBLIC_ENDPOINT@@
 @@#   @@SEAWEEDFS_ACCESS_KEY@@ @@SEAWEEDFS_SECRET_KEY@@ @@MEET_ENABLED@@
 @@#   @@JWT_SECRET@@ @@MEET_ANNOUNCED_IP@@ (only meaningful with Meet)
 @@#   @@CLAMAV_HOST@@ @@CLAMAV_PORT@@ (antivirus, clamd)
@@ -17,6 +17,7 @@
   "clamav_host": "@@CLAMAV_HOST@@",
   "clamav_port": @@CLAMAV_PORT@@,
   "seaweedfs_endpoint": "@@SEAWEEDFS_ENDPOINT@@",
+  "seaweedfs_public_endpoint": "@@SEAWEEDFS_PUBLIC_ENDPOINT@@",
   "seaweedfs_access_key": "@@SEAWEEDFS_ACCESS_KEY@@",
   "seaweedfs_secret_key": "@@SEAWEEDFS_SECRET_KEY@@"
 }

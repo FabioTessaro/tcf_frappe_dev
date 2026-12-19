@@ -1,4 +1,4 @@
-// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
+// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/files/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/records/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
 
 /** Every error code of this app's catalog (guide 30). */
 export type ErrorCode =
@@ -20,6 +20,23 @@ export type ErrorCode =
   | "core.field.too_long"
   | "core.field.too_short"
   | "core.field.too_small"
+  | "core.files.checksum_mismatch"
+  | "core.files.class_not_allowed"
+  | "core.files.class_unknown"
+  | "core.files.immutable"
+  | "core.files.infected"
+  | "core.files.large_file"
+  | "core.files.not_direct"
+  | "core.files.not_scannable"
+  | "core.files.policy_loosened"
+  | "core.files.policy_unknown"
+  | "core.files.privacy_fixed"
+  | "core.files.scan_pending"
+  | "core.files.store_not_configured"
+  | "core.files.too_large"
+  | "core.files.transfer_incomplete"
+  | "core.files.transfer_not_found"
+  | "core.files.type_not_allowed"
   | "core.forbidden"
   | "core.integration.idempotency_key_invalid"
   | "core.integration.idempotency_key_reused"
@@ -40,6 +57,13 @@ export type ErrorCode =
   | "core.party.type_inactive"
   | "core.party.validity_invalid"
   | "core.rate_limited"
+  | "core.records.code_invalid"
+  | "core.records.hold_active"
+  | "core.records.hold_period_invalid"
+  | "core.records.hold_released"
+  | "core.records.hold_scope_incomplete"
+  | "core.records.legal_hold"
+  | "core.records.period_required"
   | "core.session_expired"
   | "core.validation_failed";
 
@@ -63,6 +87,23 @@ export interface ErrorParams {
   "core.field.too_long": { limit: number };
   "core.field.too_short": { limit: number };
   "core.field.too_small": { limit: number };
+  "core.files.checksum_mismatch": Record<string, never>;
+  "core.files.class_not_allowed": { level: string; storage_class: string };
+  "core.files.class_unknown": { storage_class: string };
+  "core.files.immutable": Record<string, never>;
+  "core.files.infected": Record<string, never>;
+  "core.files.large_file": Record<string, never>;
+  "core.files.not_direct": Record<string, never>;
+  "core.files.not_scannable": Record<string, never>;
+  "core.files.policy_loosened": { policy: string };
+  "core.files.policy_unknown": { policy: string };
+  "core.files.privacy_fixed": Record<string, never>;
+  "core.files.scan_pending": Record<string, never>;
+  "core.files.store_not_configured": Record<string, never>;
+  "core.files.too_large": { limit: string };
+  "core.files.transfer_incomplete": Record<string, never>;
+  "core.files.transfer_not_found": Record<string, never>;
+  "core.files.type_not_allowed": { content_type: string };
   "core.forbidden": Record<string, never>;
   "core.integration.idempotency_key_invalid": Record<string, never>;
   "core.integration.idempotency_key_reused": Record<string, never>;
@@ -83,6 +124,13 @@ export interface ErrorParams {
   "core.party.type_inactive": { party_type: string };
   "core.party.validity_invalid": Record<string, never>;
   "core.rate_limited": { retry_after: number };
+  "core.records.code_invalid": Record<string, never>;
+  "core.records.hold_active": Record<string, never>;
+  "core.records.hold_period_invalid": Record<string, never>;
+  "core.records.hold_released": Record<string, never>;
+  "core.records.hold_scope_incomplete": Record<string, never>;
+  "core.records.legal_hold": Record<string, never>;
+  "core.records.period_required": Record<string, never>;
   "core.session_expired": Record<string, never>;
   "core.validation_failed": Record<string, never>;
 }

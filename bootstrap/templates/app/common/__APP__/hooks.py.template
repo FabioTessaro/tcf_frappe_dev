@@ -19,19 +19,34 @@ website_route_rules = [
     {"from_route": "/portal/<path:app_path>", "to_route": "portal"},
 ]
 
-# Install: the Auditor and Party Manager roles, the recommended classification levels (guide
-# 23), Frappe's login lockout and password policy, then the portal's languages (patches are
-# not run on a new site, so the same code runs here).
+# Install: the Auditor, Party Manager and Records Manager roles, the recommended classification
+# levels (guide 23), the default retention class (guide 304), the levels' storage classes,
+# Frappe's login lockout and password policy, then the portal's languages (patches are not run
+# on a new site, so the same code runs here). The File fields of stored objects come first.
 after_install = [
+    "@@APP@@.files.setup.after_migrate",
     "@@APP@@.audit.patches.create_auditor_role.execute",
     "@@APP@@.party.patches.create_party_manager_role.execute",
+    "@@APP@@.records.patches.create_records_manager_role.execute",
     "@@APP@@.classification.patches.install_recommended_levels.execute",
+    "@@APP@@.records.patches.install_default_retention_class.execute",
+    "@@APP@@.classification.patches.restrict_storage_classes.execute",
     "@@APP@@.auth.patches.apply_security_settings.execute",
     "@@APP@@.account.patches.enable_portal_languages.execute",
 ]
 
 # A site where two apps provide a capability and Core Settings chooses none fails (DOM-CAP-004).
-after_migrate = ["@@APP@@.sdk.capabilities.after_migrate"]
+# The File fields of stored objects are kept in step with the code (guide 208).
+after_migrate = ["@@APP@@.files.setup.after_migrate", "@@APP@@.sdk.capabilities.after_migrate"]
+
+# Files live in the object store, not on the server's disk (guide 208, BE-FILE-001): Frappe's
+# storage hooks, and its File class answering from the store.
+write_file = "@@APP@@.files.storage.write_file"
+delete_file_data_content = "@@APP@@.files.storage.delete_file_data_content"
+extend_doctype_class = {"File": ["@@APP@@.files.file.StoredFile"]}
+
+# Core provides the antivirus of the reference deployment (ClamAV), where it is configured.
+provides_capabilities = {"virus_scanner": "@@APP@@.interface.virus_scanner.ClamAV"}
 
 # Core refuses an app outside its core_sdk_version range (SYS-DEP-002).
 before_app_install = ["@@APP@@.@@APP@@_shared.install.before_app_install"]
@@ -60,6 +75,11 @@ doc_events = {
         "on_update": "@@APP@@.classification.events.on_level_change",
         "on_trash": "@@APP@@.classification.events.on_level_change",
     },
+    # Stored files: their object fields are core's, immutable files never change (guide 208).
+    "File": {
+        "validate": "@@APP@@.files.events.on_file_validate",
+        "on_trash": "@@APP@@.files.events.on_file_trash",
+    },
     # Members of a party never get Desk access (SEC-MOD-003); access changes are audited.
     "User": {
         "validate": [
@@ -70,17 +90,25 @@ doc_events = {
         "on_trash": "@@APP@@.audit.events.on_user_trash",
     },
     # Classification on every classified doctype (DOM-CLS-002, 004); a no-op elsewhere.
+    # Records under legal hold are neither changed nor deleted (SEC-REC-004).
     # Changes of every app's doctypes, as data or configuration as their feature declares
     # (SEC-AUD-001, 002; `audit/changes.py`), in the transaction of the change (SEC-AUD-003).
+    # A record's files follow its classification and state (guide 208, `files/service.py`).
     "*": {
-        "validate": "@@APP@@.sdk.classification.check_level",
+        "validate": [
+            "@@APP@@.sdk.classification.check_level",
+            "@@APP@@.records.service.guard",
+        ],
         "onload": "@@APP@@.sdk.classification.record_read",
         "before_print": "@@APP@@.sdk.classification.record_read",
-        "on_update": "@@APP@@.audit.changes.on_change",
-        "on_update_after_submit": "@@APP@@.audit.changes.on_change",
-        "on_submit": "@@APP@@.audit.changes.on_submit",
+        "on_update": ["@@APP@@.audit.changes.on_change", "@@APP@@.files.service.follow"],
+        "on_update_after_submit": [
+            "@@APP@@.audit.changes.on_change",
+            "@@APP@@.files.service.follow",
+        ],
+        "on_submit": ["@@APP@@.audit.changes.on_submit", "@@APP@@.files.service.follow"],
         "on_cancel": "@@APP@@.audit.changes.on_cancel",
-        "on_trash": "@@APP@@.audit.changes.on_trash",
+        "on_trash": ["@@APP@@.records.service.guard", "@@APP@@.audit.changes.on_trash"],
         "after_rename": "@@APP@@.audit.changes.after_rename",
     },
 }
@@ -93,11 +121,16 @@ permission_query_conditions = {"*": "@@APP@@.sdk.classification.query_conditions
 # The audit chains are verified every night; the outcome is logged (SEC-AUD-006). Every tick,
 # a heartbeat proves the scheduler and the workers run (SEC-OBS-007). Idempotency keys older
 # than a day are forgotten (BE-API-013).
+# Stored files: pending scans retried hourly; orphans and abandoned uploads removed, immutable
+# files of controlled levels read again, every day (guide 208, BE-FILE-004, 009).
 scheduler_events = {
     "all": ["@@APP@@.health.checks.heartbeat"],
+    "hourly": ["@@APP@@.files.jobs.retry_scans"],
     "daily": [
         "@@APP@@.audit.jobs.verify_chains",
         "@@APP@@.integration.router.purge_idempotency_keys",
+        "@@APP@@.files.jobs.purge_orphans",
+        "@@APP@@.files.jobs.reverify",
     ],
 }
 @@ENDIF IS_CORE@@

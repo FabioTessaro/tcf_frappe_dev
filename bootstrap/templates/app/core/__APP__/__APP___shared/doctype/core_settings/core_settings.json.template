@@ -9,6 +9,8 @@
   "portal_name",
   "capabilities_section",
   "capability_providers",
+  "files_section",
+  "file_policy_tightening",
   "rate_limits_section",
   "rate_limit_default",
   "rate_limit_write",
@@ -40,6 +42,18 @@
    "fieldtype": "Table",
    "label": "Capability providers",
    "options": "Capability Provider"
+  },
+  {
+   "fieldname": "files_section",
+   "fieldtype": "Section Break",
+   "label": "File policies",
+   "description": "Tighten the file policies of the code (BE-FILE-006): never looser than the code."
+  },
+  {
+   "fieldname": "file_policy_tightening",
+   "fieldtype": "Table",
+   "label": "File policy tightening",
+   "options": "File Policy Tightening"
   },
   {
    "description": "Limits of the API rate tiers (SEC-RATE-002, guide 307).",
@@ -90,7 +104,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-19 18:00:00.000000",
+ "modified": "2026-12-19 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "@@APP_MODULE@@ Shared",
  "name": "Core Settings",

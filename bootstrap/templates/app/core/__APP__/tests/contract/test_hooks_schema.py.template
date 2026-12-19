@@ -43,21 +43,20 @@ class TestHooksSchema(IntegrationTestCase):  # type: ignore[misc]  # Frappe is u
     def test_dom_cap_001_every_provides_capabilities_entry_validates(self) -> None:
         # A provider registers only a class of its own interface, for a capability the core sdk
         # defines (DOM-CAP-001); the class must satisfy the capability's protocol.
+        declarations = capabilities.declarations()
         for app in platform_apps():
-            for declared in hook(app, "provides_capabilities"):
-                with self.subTest(app=app):
-                    self.assertIsInstance(declared, dict)
-                    for name, target in declared.items():
-                        self.assertRegex(name, _CAPABILITY)
-                        self.assertIsInstance(target, str)
-                        self.assertTrue(
-                            target.startswith(f"{app}.interface."),
-                            f"{name}: {target} is not in {app}.interface",
-                        )
-                        self.assertIn(name, capabilities.defined(), f"{name} is not defined")
-                        cls = frappe.get_attr(target)
-                        self.assertIsInstance(cls, type)
-                        self.assertIsInstance(cls(), capabilities.defined()[name].protocol)
+            with self.subTest(app=app):
+                for name, target in declarations.get(app, {}).items():
+                    self.assertRegex(name, _CAPABILITY)
+                    self.assertIsInstance(target, str)
+                    self.assertTrue(
+                        target.startswith(f"{app}.interface."),
+                        f"{name}: {target} is not in {app}.interface",
+                    )
+                    self.assertIn(name, capabilities.defined(), f"{name} is not defined")
+                    cls = frappe.get_attr(target)
+                    self.assertIsInstance(cls, type)
+                    self.assertIsInstance(cls(), capabilities.defined()[name].protocol)
 
     def test_sys_dep_002_core_declares_the_sdk_version_it_provides(self) -> None:
         self.assertEqual(len(hook(CORE_APP, "core_sdk_version")), 1)

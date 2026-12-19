@@ -1,0 +1,111 @@
+"""Fixtures of the file storage tests (guide 208)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+from unittest.mock import patch
+
+import frappe
+
+from @@APP@@.files import policies, store
+from @@APP@@.files.policies import Registered, policy_id
+from @@APP@@.sdk.files import Antivirus, FilePolicy
+
+TEXT = b"Hello, stored world.\n"
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+    b"\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00"
+    b"\x00\x00IEND\xaeB`\x82"
+)
+ELF = b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 120
+# The antivirus test file, assembled here so that no file of the repository holds it.
+EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$" + b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+
+
+def policy(**changes: Any) -> FilePolicy:
+    values: dict[str, Any] = {
+        "storage_class": "attachments",
+        "allowed_types": None,
+        "max_size": 1024 * 1024,
+        "antivirus": Antivirus.OFF,
+        "retention_class": "core-default",
+    }
+    values.update(changes)
+    return FilePolicy(**values)
+
+
+@contextmanager
+def declared(*entries: tuple[str, str | None, FilePolicy]) -> Iterator[None]:
+    """Policies of a test feature (`@@APP@@.t_feature`) for (doctype, field), besides the
+    installed apps' own."""
+    found = dict(policies.declared())
+    for doctype, field, policy_ in entries:
+        found[(doctype, field)] = Registered(
+            policy_id("@@APP@@", "t_feature", doctype, field),
+            "@@APP@@",
+            "t_feature",
+            doctype,
+            field,
+            policy_,
+        )
+    with patch.object(policies, "declared", lambda: found):
+        yield
+
+
+def todo(description: str = "file test") -> str:
+    doc = frappe.get_doc({"doctype": "ToDo", "description": description})
+    # perm-bypass: test fixtures are created as the system.
+    doc.insert(ignore_permissions=True)
+    return str(doc.name)
+
+
+def attach(
+    doctype: str,
+    name: str,
+    content: bytes = TEXT,
+    *,
+    file_name: str = "note.txt",
+    field: str | None = None,
+    source: str | None = None,
+    **fields: Any,
+) -> Any:
+    doc = frappe.get_doc(
+        {
+            "doctype": "File",
+            "file_name": file_name,
+            "attached_to_doctype": doctype,
+            "attached_to_name": name,
+            "attached_to_field": field,
+            "content": content,
+            "is_private": 1,
+            **fields,
+        }
+    )
+    if source:
+        doc.flags.file_source = source
+    doc.insert()
+    return doc
+
+
+def object_exists(doc: Any) -> bool:
+    return store.exists(store.bucket(doc.storage_class), doc.object_key)
+
+
+def requires_store(test: Any) -> None:
+    if not store.configured():
+        test.skipTest("no object store configured on this site")
+
+
+@contextmanager
+def browser_endpoint_is_internal() -> Iterator[None]:
+    """Signed links for the tests' own requests: the internal endpoint (the browser's is the
+    host's port, not reachable from the bench)."""
+    conf = frappe.local.conf
+    saved = conf.get("seaweedfs_public_endpoint")
+    conf["seaweedfs_public_endpoint"] = conf.get("seaweedfs_endpoint")
+    try:
+        yield
+    finally:
+        conf["seaweedfs_public_endpoint"] = saved

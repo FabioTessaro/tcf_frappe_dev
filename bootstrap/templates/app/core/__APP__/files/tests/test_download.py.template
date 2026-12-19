@@ -1,0 +1,138 @@
+"""The download route: permission, classification, scan, integrity, audit, signed links
+(guide 208, BE-FILE-008, 009, 011, DOM-CLS-003, 004)."""
+
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from werkzeug.exceptions import HTTPException  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.files import download, store
+from @@APP@@.files.tests.utils import PNG, attach, declared, policy, requires_store, todo
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.files import download_link
+from @@APP@@.sdk.testing import fake_request, make_user
+
+OUTSIDER = "file-outsider@example.com"
+
+
+def query(url: str) -> dict[str, str]:
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+class TestDownload(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+        self.todo = todo()
+
+    def test_be_file_011_links_are_signed_for_five_minutes_at_most(self) -> None:
+        doc = attach("ToDo", self.todo)
+        params = query(download.signed_url(doc, "Administrator", download=False))
+        self.assertEqual(params["X-Amz-Expires"], "300")
+        link = download_link(doc.name)
+        self.assertLessEqual((link.expires_at - frappe.utils.now_datetime()).total_seconds(), 300)
+
+    def test_only_safe_types_are_shown_in_the_browser(self) -> None:
+        text = attach("ToDo", self.todo)
+        image = attach("ToDo", self.todo, PNG, file_name="dot.png")
+        inline = query(download.signed_url(image, "Administrator", download=False))
+        attachment = query(download.signed_url(text, "Administrator", download=False))
+        forced = query(download.signed_url(image, "Administrator", download=True))
+        self.assertTrue(inline["response-content-disposition"].startswith("inline"))
+        self.assertTrue(attachment["response-content-disposition"].startswith("attachment"))
+        self.assertTrue(forced["response-content-disposition"].startswith("attachment"))
+        self.assertEqual(inline["response-content-type"], "image/png")
+
+    def test_a_file_follows_its_record_s_permission(self) -> None:
+        doc = attach("ToDo", self.todo)
+        make_user(OUTSIDER)
+        with self.assertRaises(AppError) as caught:
+            download.signed_url(doc, OUTSIDER, download=False)
+        self.assertEqual(caught.exception.code.code, "core.not_found")
+
+    def test_dom_cls_003_a_classified_file_needs_the_authorisation(self) -> None:
+        party = frappe.get_doc(
+            {
+                "doctype": "Party",
+                "party_name": "T Export Party",
+                "classification": "export_controlled",
+            }
+        ).insert()
+        with declared(("Party", None, policy(storage_class="engineering"))):
+            doc = attach("Party", party.name)
+        self.assertEqual(doc.classification, "export_controlled")
+        make_user(OUTSIDER, roles=["System Manager"])
+        with self.assertRaises(AppError):
+            download.signed_url(doc, OUTSIDER, download=False)
+
+    def test_dom_cls_004_reads_of_audited_levels_are_recorded(self) -> None:
+        party = frappe.get_doc(
+            {
+                "doctype": "Party",
+                "party_name": "T Export Party",
+                "classification": "export_controlled",
+            }
+        ).insert()
+        with declared(("Party", None, policy(storage_class="engineering"))):
+            doc = attach("Party", party.name)
+        download.signed_url(doc, "Administrator", download=False)
+        self.assertTrue(
+            frappe.db.exists(
+                "Audit Event", {"ref_doctype": "File", "ref_name": doc.name, "event": "read"}
+            )
+        )
+
+    def test_be_file_009_a_changed_object_of_a_controlled_level_is_not_served(self) -> None:
+        party = frappe.get_doc(
+            {
+                "doctype": "Party",
+                "party_name": "T Export Party",
+                "classification": "export_controlled",
+            }
+        ).insert()
+        with declared(("Party", None, policy(storage_class="engineering"))):
+            doc = attach("Party", party.name)
+        store.put(store.bucket(doc.storage_class), doc.object_key, b"tampered", "text/plain")
+        with self.assertRaises(AppError) as caught:
+            download.check_readable(doc)
+        self.assertEqual(caught.exception.code.code, "core.files.checksum_mismatch")
+        self.assertTrue(
+            frappe.db.exists(
+                "Audit Event",
+                {"ref_name": doc.name, "event": "checksum_mismatch", "category": "security"},
+            )
+        )
+
+    def test_the_file_url_redirects_to_a_signed_link(self) -> None:
+        doc = attach("ToDo", self.todo)
+        with fake_request(doc.file_url), patch.object(frappe.db, "commit"):
+            with self.assertRaises(HTTPException) as caught:
+                download.answer()
+        response = caught.exception.response
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(doc.object_key, response.headers["Location"])
+        self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+
+    def test_a_guest_is_sent_to_sign_in_for_a_private_file(self) -> None:
+        doc = attach("ToDo", self.todo)
+        frappe.set_user("Guest")
+        with fake_request(doc.file_url), patch.object(frappe.db, "commit"):
+            with self.assertRaises(HTTPException) as caught:
+                download.answer()
+        self.assertTrue(caught.exception.response.headers["Location"].startswith("/login"))
+
+    def test_a_guest_reads_public_content(self) -> None:
+        with declared(("ToDo", None, policy(storage_class="public", classification="public"))):
+            doc = attach("ToDo", self.todo, PNG, file_name="logo.png")
+        frappe.set_user("Guest")
+        with fake_request(doc.file_url), patch.object(frappe.db, "commit"):
+            with self.assertRaises(HTTPException) as caught:
+                download.answer()
+        self.assertEqual(caught.exception.response.status_code, 302)
+
+    def test_urls_of_files_on_disk_are_left_to_frappe(self) -> None:
+        with fake_request("/private/files/report.pdf"):
+            download.answer()  # returns: not a stored object's URL
+        self.assertIsNone(download.object_id_of("/files/abc/x.png"))

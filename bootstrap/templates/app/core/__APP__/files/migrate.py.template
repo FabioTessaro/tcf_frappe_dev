@@ -1,0 +1,91 @@
+"""`bench core-files migrate`: move the files still on the server's disk into the object store
+(guide 208, BE-FILE-001), each under its record's policy.
+
+A migrated file gets its object's URL; its record's Attach field is updated when it held the
+old URL. The copy on disk stays until removed by hand: other content (a letter head's HTML,
+a web page) may still name the old URL.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import frappe
+
+from @@APP@@.audit import service as audit
+from @@APP@@.files import checks, service, store
+from @@APP@@.files.constants import PRIVATE_PREFIX, PUBLIC_PREFIX, STORAGE_FIELDS
+
+FILE = "File"
+
+
+def candidates() -> list[str]:
+    rows = frappe.get_all(
+        FILE,
+        filters={"is_folder": 0, "object_key": ["is", "not set"]},
+        fields=["name", "file_url"],
+        order_by="creation asc",
+    )
+    return [
+        row.name
+        for row in rows
+        if (row.file_url or "").startswith((PRIVATE_PREFIX, PUBLIC_PREFIX))
+        and "/pending-" not in row.file_url
+    ]
+
+
+def migrate(dry_run: bool = False) -> dict[str, Any]:
+    """Store every File still on disk; return the counts and the files left out, with why."""
+    if not store.configured():
+        raise RuntimeError("no object store configured for this site (seaweedfs_endpoint)")
+    names = candidates()
+    result: dict[str, Any] = {"found": len(names), "migrated": 0, "skipped": []}
+    for name in names:
+        if dry_run:
+            continue
+        try:
+            migrate_one(name)
+            frappe.db.commit()  # nosemgrep: a bench command commits each file it moved
+            result["migrated"] += 1
+        except Exception as exc:  # reported, and the next file is tried
+            frappe.db.rollback()
+            result["skipped"].append({"file": name, "reason": str(exc)[:200]})
+    return result
+
+
+def migrate_one(name: str) -> None:
+    doc = frappe.get_doc(FILE, name)
+    path = doc.get_full_path()
+    with open(path, "rb") as handle:
+        content = handle.read()
+    doc.flags.file_source = "system"
+    placement, content_type = service.place(doc, len(content), content[: checks.HEAD_BYTES])
+    sha256, etag, size = store.put(
+        store.bucket(placement.place_class), placement.key, content, content_type
+    )
+    old_url = doc.file_url
+    service.apply(doc, placement, content_type=content_type, sha256=sha256, etag=etag, size=size)
+    values = {
+        field: doc.get(field)
+        for field in (*STORAGE_FIELDS, "file_url", "is_private", "content_hash", "file_size")
+    }
+    frappe.db.set_value(FILE, name, values, update_modified=False)
+    if doc.attached_to_doctype and doc.attached_to_name and doc.attached_to_field:
+        current = frappe.db.get_value(
+            doc.attached_to_doctype, doc.attached_to_name, doc.attached_to_field
+        )
+        if current == old_url:
+            frappe.db.set_value(
+                doc.attached_to_doctype,
+                doc.attached_to_name,
+                doc.attached_to_field,
+                doc.file_url,
+                update_modified=False,
+            )
+    audit.record(
+        "migrated", category="data", doc=frappe.get_doc(FILE, name), data={"from": old_url}
+    )
+    if doc.scan_status == "pending":
+        from @@APP@@.files import scan
+
+        scan.enqueue(name)

@@ -1,0 +1,154 @@
+"""Frappe's File, stored in the object store (guide 208 §1): `extend_doctype_class` mixin.
+
+Frappe's File reads and checks its bytes on the server's disk; a stored file's bytes are in the
+object store, so those methods answer from there. Files without an object (folders, links,
+files on disk before `bench core-files migrate`) keep Frappe's behaviour.
+
+- no deduplication by content: every record's file is its own object, with its record's class,
+  classification and retention (a shared object could not have both);
+- the bytes never change in place (BE-FILE-009): a new version is a new file;
+- whether a file is public follows its policy's storage class, not a checkbox (BE-FILE-002);
+- thumbnails are made by jobs (BE-FILE-010), not by Frappe on upload.
+"""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+import filetype  # type: ignore[import-not-found]  # filetype comes with Frappe
+import frappe
+
+from @@APP@@.files import download, service, store
+from @@APP@@.files.constants import PRIVATE_PREFIX, STORAGE_FIELDS
+from @@APP@@.files.errors import FileErrors
+
+ENCODINGS = ("utf-8-sig", "utf-8", "windows-1250", "windows-1252")
+OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+class StoredFile:
+    """Mixed into Frappe's File class (hooks.py `extend_doctype_class`)."""
+
+    def _stored(self: Any) -> bool:
+        return bool(self.get("object_key"))
+
+    def before_insert(self: Any) -> None:
+        if not (self.flags.stored_object or self.flags.copy_from_existing_file):
+            # Only core sets where an object is: never the request that creates the File.
+            for field in STORAGE_FIELDS:
+                self.set(field, None)
+        if self.flags.copy_from_existing_file and self._stored():
+            # A copy of another record's attachment (create_attachment_copy).
+            super().before_insert()  # type: ignore[misc]
+            service.copy_for(self)
+            return
+        pending = _pending(self.file_url)
+        if pending is not None:
+            # Frappe's older file_manager.save_file: the content its write_file call held.
+            self.content = pending
+            self.file_url = None
+        elif not self._stored() and _object_id(self.file_url):
+            # A library file: its URL names a stored object; its bytes become a new one.
+            self.flags.source_object = _object_id(self.file_url)
+            self.file_url = None
+        # Desk's uploader with "Is Private" unticked: a deliberate public upload (BE-FILE-002).
+        self.flags.public_requested = frappe.form_dict.get("is_private") in (0, "0")
+        super().before_insert()  # type: ignore[misc]
+
+    def save_file(
+        self: Any,
+        content: bytes | str | None = None,
+        decode: bool = False,
+        ignore_existing_file_check: bool = False,
+        overwrite: bool = False,
+    ) -> Any:
+        if self.flags.stored_object:
+            return {"file_url": self.file_url, "file_name": self.file_name}
+        if not store.configured():
+            return super().save_file(  # type: ignore[misc]
+                content, decode, ignore_existing_file_check, overwrite
+            )
+        if overwrite and self._stored():
+            raise FileErrors.IMMUTABLE()
+        # Never deduplicated against other records' files (see the module).
+        return super().save_file(content, decode, True, overwrite)  # type: ignore[misc]
+
+    def get_content(self: Any, encodings: Any = None) -> bytes | str:
+        if self.flags.stored_object:
+            return b""
+        source = self.flags.get("source_object")
+        if source and not self.get("content"):
+            original = frappe.get_doc("File", {"object_id": source})
+            # The library file is read like a download: its rights and state apply.
+            if not frappe.has_permission("File", "read", original):
+                raise FileErrors.TRANSFER_NOT_FOUND()
+            download.check_readable(original)
+            self.content = service.read_all(original)
+        if not self._stored() or self.get("content"):
+            return cast(bytes | str, super().get_content(encodings))  # type: ignore[misc]
+        content = service.read_all(self)
+        decoded = _decoded(content, encodings or ENCODINGS)
+        self._content = decoded
+        return decoded
+
+    def exists_on_disk(self: Any) -> bool:
+        if self._stored():
+            return True
+        return bool(super().exists_on_disk())  # type: ignore[misc]
+
+    def validate_file_on_disk(self: Any) -> bool:
+        if self._stored() or self.flags.stored_object:
+            return True
+        return bool(super().validate_file_on_disk())  # type: ignore[misc]
+
+    def validate_duplicate_entry(self: Any) -> None:
+        if self._stored():
+            return
+        super().validate_duplicate_entry()  # type: ignore[misc]
+
+    def handle_is_private_changed(self: Any) -> None:
+        if self._stored():
+            raise FileErrors.PRIVACY_FIXED()
+        super().handle_is_private_changed()  # type: ignore[misc]
+
+    def _delete_file_on_disk(self: Any) -> None:
+        if self._stored():
+            service.delete_object(self)
+            return
+        super()._delete_file_on_disk()  # type: ignore[misc]
+
+    def make_thumbnail(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if self._stored():
+            return None
+        return super().make_thumbnail(*args, **kwargs)  # type: ignore[misc]
+
+    # Not whitelisted: Desk's "Optimize" of an image is refused, a stored object is immutable
+    # (BE-FILE-008) and every method a request reaches uses an sdk decorator (BE-SDK-002).
+    def optimize_file(self: Any) -> None:
+        if self._stored():
+            raise FileErrors.IMMUTABLE()
+        super().optimize_file()  # type: ignore[misc]
+
+
+def _pending(url: str | None) -> bytes | None:
+    prefix = f"{PRIVATE_PREFIX}pending-"
+    if not url or not url.startswith(prefix):
+        return None
+    held: dict[str, bytes] = getattr(frappe.local, "pending_file_content", None) or {}
+    return held.pop(url[len(prefix) :].split("/", 1)[0], None)
+
+
+def _object_id(url: str | None) -> str | None:
+    return download.object_id_of(url or "")
+
+
+def _decoded(content: bytes, encodings: Any) -> bytes | str:
+    """Text files as text, like Frappe's own get_content."""
+    if filetype.guess(content) or content.startswith(OLE_SIGNATURE):
+        return content
+    for encoding in encodings:
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return content

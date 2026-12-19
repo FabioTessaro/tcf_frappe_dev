@@ -1,0 +1,105 @@
+"""Constants of file storage (guide 208)."""
+
+MiB = 1024 * 1024
+GiB = 1024 * MiB
+
+# Storage classes of guide 208 and their buckets in the reference deployment. A deployment maps
+# classes to other buckets, or adds classes, in the site config (`file_buckets`, BE-FILE-020).
+ATTACHMENTS = "attachments"
+DRIVE = "drive"
+ENGINEERING = "engineering"
+PUBLIC = "public"
+QUARANTINE = "quarantine"
+AUDIT_ARCHIVE = "audit-archive"
+DEFAULT_BUCKETS = {
+    ATTACHMENTS: "attachments-vault",
+    DRIVE: "drive-vault",
+    ENGINEERING: "cad-vault",
+    PUBLIC: "public-assets",
+    QUARANTINE: "quarantine",
+    AUDIT_ARCHIVE: "audit-archive",
+}
+# Classes a file policy may not name: quarantine holds uploads awaiting their scan, the audit
+# archive only the audit export.
+INTERNAL_CLASSES = frozenset({QUARANTINE, AUDIT_ARCHIVE})
+
+# Site config keys: the object store's endpoint and keys, the endpoint browsers reach (signed
+# links are signed for it), the class → bucket overrides, and the scanner's address.
+ENDPOINT_CONFIG = "seaweedfs_endpoint"
+PUBLIC_ENDPOINT_CONFIG = "seaweedfs_public_endpoint"
+CREDENTIAL_CONFIG = ("seaweedfs_access_key", "seaweedfs_secret_key")
+BUCKETS_CONFIG = "file_buckets"
+CLAMAV_HOST_CONFIG = "clamav_host"
+CLAMAV_PORT_CONFIG = "clamav_port"
+CLAMAV_DEFAULT_PORT = 3310
+CLAMAV_TIMEOUT_SECONDS = 120
+CLAMAV_CHUNK = MiB
+
+# Signed download and upload links live at most five minutes (BE-FILE-011).
+LINK_SECONDS = 300
+# Unattached files, and large-file uploads never completed, are deleted after a day (BE-FILE-004).
+ORPHAN_HOURS = 24
+# Large-file transfers (guide 208 §5): parts of 64 MiB, at most 10 000 (the S3 limit).
+PART_SIZE = 64 * MiB
+MAX_PARTS = 10_000
+TRANSFER_CACHE_PREFIX = "@@APP@@:file_transfer:"
+# Files still pending a scan after this long are scanned again (the scanner was unavailable).
+SCAN_RETRY_MINUTES = 15
+# Immutable files of controlled classifications are verified in full again after this long
+# (BE-FILE-009); every download compares the object's ETag in between.
+REVERIFY_DAYS = 30
+
+# The URLs of stored files: Frappe's own file URLs, with the object's id first, answered by
+# `download.answer` before Frappe looks for the file on disk.
+PRIVATE_PREFIX = "/private/files/"
+PUBLIC_PREFIX = "/files/"
+
+# Types shown in the browser (images, PDF); every other type is downloaded. SVG and HTML can
+# carry scripts and are always downloaded.
+INLINE_TYPES = frozenset(
+    {"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf"}
+)
+# Types no policy admits: programs.
+BLOCKED_TYPES = frozenset(
+    {
+        "application/x-msdownload",
+        "application/x-executable",
+        "application/x-elf",
+        "application/x-mach-binary",
+        "application/x-sharedlib",
+        "application/vnd.microsoft.portable-executable",
+    }
+)
+GENERIC_TYPE = "application/octet-stream"
+
+# The scan, transfer and source states of a stored file (File's custom fields, `setup.py`).
+SCAN_STATUSES = ("not_required", "pending", "clean", "infected", "too_large", "failed")
+TRANSFER_STATUSES = ("uploading", "verifying", "stored", "corrupt")
+SOURCES = ("internal", "external", "system")
+
+# The framework policy of every doctype that declares none (Frappe's own, and sidebar
+# attachments of doctypes without a default policy), and core's feature for its keys.
+CORE_APP = "@@APP@@"
+FRAMEWORK_FEATURE = "files"
+
+
+# File's custom fields of a stored object (`setup.py`): set by core only, never by a request.
+STORAGE_FIELDS = (
+    "object_id",
+    "object_key",
+    "storage_class",
+    "target_class",
+    "content_type",
+    "sha256",
+    "etag",
+    "verified_on",
+    "scan_status",
+    "scan_required",
+    "scan_detail",
+    "transfer_status",
+    "source",
+    "policy",
+    "classification",
+    "retention_class",
+    "immutable",
+)

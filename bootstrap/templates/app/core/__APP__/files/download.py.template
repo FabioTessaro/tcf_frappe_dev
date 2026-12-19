@@ -1,0 +1,149 @@
+"""The download route of stored files (guide 208 §1, BE-FILE-008, 011).
+
+A stored file's URL is Frappe's own (`/private/files/<id>/<name>`, `/files/<id>/<name>` for
+public content), so Desk, the portal and Frappe's attach fields keep working. `answer` serves it
+from the request hooks, before Frappe looks for a file on disk:
+
+1. the user may read the File: Frappe's rule (its record's permission), with core's
+   classification hook (DOM-CLS-003); public content is for everyone;
+2. no access to an infected file, nor before a required scan (BE-FILE-008);
+3. files of controlled levels: the object is the one stored (its ETag, BE-FILE-009);
+4. the read is audited when the level asks for it, and for external users (DOM-CLS-004);
+5. a redirect to a signed link of at most five minutes (BE-FILE-011), shown in the browser
+   only for safe types.
+
+URLs whose first segment is not an object id are left to Frappe: files still on disk
+(development, before `bench core-files migrate`).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+from typing import Any
+from urllib.parse import quote
+
+import frappe
+from frappe.utils import now_datetime
+from werkzeug.exceptions import HTTPException  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.utils import redirect  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.audit import service as audit
+from @@APP@@.files import checks, policies, store
+from @@APP@@.files.constants import LINK_SECONDS, PRIVATE_PREFIX, PUBLIC, PUBLIC_PREFIX
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.sdk import party
+from @@APP@@.sdk.errors import AppError, CoreErrors
+from @@APP@@.sdk.files import DownloadLink
+
+FILE = "File"
+_OBJECT_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+def object_id_of(path: str) -> str | None:
+    for prefix in (PRIVATE_PREFIX, PUBLIC_PREFIX):
+        if path.startswith(prefix):
+            first = path[len(prefix) :].split("/", 1)[0]
+            return first if _OBJECT_ID.match(first) else None
+    return None
+
+
+def answer() -> None:
+    """Raise the response to a stored file's URL; return for any other request."""
+    request = frappe.local.request
+    if request.method not in ("GET", "HEAD"):
+        return
+    object_id = object_id_of(request.path)
+    if object_id is None:
+        return
+    name = frappe.db.get_value(FILE, {"object_id": object_id}, "name")
+    user = frappe.session.user
+    try:
+        if not name:
+            raise CoreErrors.NOT_FOUND()
+        doc = frappe.get_doc(FILE, name)
+        if user in (None, "", "Guest") and doc.is_private:
+            raise HTTPException(
+                response=redirect(f"/login?redirect-to={quote(request.full_path)}", code=302)
+            )
+        url = signed_url(doc, user, download=bool(request.args.get("download")))
+    except AppError as error:
+        frappe.db.commit()  # nosemgrep: keep the security events of a refused read
+        raise HTTPException(response=error.response()) from None
+    frappe.db.commit()  # nosemgrep: a GET that recorded its read (DOM-CLS-004)
+    response = redirect(url, code=302)
+    response.headers["Cache-Control"] = "private, no-store"
+    # The signed link must not leak to the next site through the Referer header.
+    response.headers["Referrer-Policy"] = "no-referrer"
+    raise HTTPException(response=response)
+
+
+def link(file: str, user: str | None = None) -> DownloadLink:
+    """`sdk.files.download_link`: the same checks, for integration endpoints."""
+    user = user or frappe.session.user
+    doc = frappe.get_doc(FILE, file)
+    url = signed_url(doc, user, download=True)
+    return DownloadLink(url=url, expires_at=now_datetime() + timedelta(seconds=LINK_SECONDS))
+
+
+def signed_url(doc: Any, user: str, *, download: bool) -> str:
+    # Public content (the public class, which classified levels may not use) is for everyone,
+    # as Frappe's own public files are; every other file is its record's.
+    public = not doc.is_private and doc.storage_class == PUBLIC
+    if not public and not frappe.has_permission(FILE, "read", doc, user=user):
+        raise CoreErrors.NOT_FOUND()
+    check_readable(doc)
+    record_read(doc, user)
+    registered = policies.by_id(doc.policy or "")
+    content_type = doc.content_type or "application/octet-stream"
+    return store.download_url(
+        store.bucket(doc.storage_class),
+        doc.object_key,
+        file_name=doc.file_name,
+        content_type=content_type,
+        inline=not download
+        and checks.inline(registered.policy if registered else None, content_type),
+    )
+
+
+def check_readable(doc: Any) -> None:
+    """The file's state allows reading it (BE-FILE-008, 009)."""
+    if doc.transfer_status in ("uploading", "verifying"):
+        raise FileErrors.SCAN_PENDING()
+    if doc.transfer_status == "corrupt":
+        raise FileErrors.CHECKSUM_MISMATCH()
+    if doc.scan_status == "infected":
+        raise FileErrors.INFECTED()
+    if doc.scan_required and doc.scan_status == "too_large":
+        raise FileErrors.NOT_SCANNABLE()
+    if doc.scan_required and doc.scan_status != "clean":
+        raise FileErrors.SCAN_PENDING()
+    if checks.controlled(doc.classification) and doc.etag:
+        current = store.etag(store.bucket(doc.storage_class), doc.object_key)
+        if current != doc.etag:
+            audit.record(
+                "checksum_mismatch",
+                category="security",
+                doc=doc,
+                data={"expected_etag": doc.etag, "found_etag": current},
+            )
+            from @@APP@@.files import jobs
+
+            jobs.enqueue_verify(str(doc.name))
+            raise FileErrors.CHECKSUM_MISMATCH()
+
+
+def record_read(doc: Any, user: str) -> None:
+    """Audit the read when the file's level asks for it, and every read by an external user
+    or an integration client (DOM-CLS-004)."""
+    from @@APP@@.sdk import classification
+
+    info = classification.levels().get(doc.classification or "", {})
+    if info.get("audit_reads") or party.is_external(user):
+        audit.record(
+            "read",
+            category="read",
+            doc=doc,
+            user=user,
+            data={"classification": doc.classification},
+        )

@@ -1,0 +1,54 @@
+"""Contract test `files` (guide 208): every app's file policies load, and every Attach field
+of a platform app's doctype has a policy of its own or its doctype's (BE-FILE-005)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files import policies, store
+from @@APP@@.files.constants import CORE_APP
+from @@APP@@.tests.contract.apps import platform_apps
+
+ATTACH_TYPES = ("Attach", "Attach Image")
+
+
+def attach_fields(app: str) -> list[tuple[str, str]]:
+    """(doctype, field) of every Attach field in APP's own doctypes."""
+    modules = frappe.get_all("Module Def", filters={"app_name": app}, pluck="name")
+    return [
+        (doctype, field)
+        for doctype, field in frappe.get_all(
+            "DocField",
+            filters={"fieldtype": ["in", ATTACH_TYPES], "parenttype": "DocType"},
+            fields=["parent", "fieldname"],
+            as_list=True,
+        )
+        if frappe.db.get_value("DocType", doctype, "module") in modules
+    ]
+
+
+class TestFiles(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_file_005_every_policy_loads_with_known_classes(self) -> None:
+        declared = policies.declared()
+        self.assertIn((None, None), declared)
+        known_classes = store.storage_classes()
+        for registered in declared.values():
+            with self.subTest(policy=registered.id):
+                self.assertIn(registered.policy.storage_class, known_classes)
+                self.assertTrue(
+                    frappe.db.exists("Retention Class", registered.policy.retention_class),
+                    f"{registered.id}: unknown retention class",
+                )
+                if registered.doctype:
+                    self.assertTrue(frappe.db.exists("DocType", registered.doctype))
+
+    def test_be_file_005_every_attach_field_of_an_app_has_a_policy(self) -> None:
+        declared = policies.declared()
+        for app in platform_apps():
+            for doctype, field in attach_fields(app):
+                with self.subTest(app=app, field=f"{doctype}.{field}"):
+                    found = declared.get((doctype, field)) or declared.get((doctype, None))
+                    self.assertIsNotNone(
+                        found, f"{doctype}.{field} has no file policy (BE-FILE-005)"
+                    )
+                    if app != CORE_APP and found:
+                        self.assertEqual(found.app, app, "an app declares its own policies")

@@ -1,0 +1,180 @@
+{
+ "actions": [],
+ "autoname": "format:LH-{#####}",
+ "creation": "2026-12-19 22:00:00.000000",
+ "description": "Suspends the disposition and change of the records it covers while active (guide 304, SEC-REC-004).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "status",
+  "hold_owner",
+  "scope_section",
+  "scope_type",
+  "reference_doctype",
+  "reference_name",
+  "party",
+  "from_date",
+  "to_date",
+  "reason_section",
+  "reason",
+  "release_column",
+  "released_on",
+  "released_by",
+  "classification"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nReleased",
+   "default": "Active",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "hold_owner",
+   "fieldtype": "Link",
+   "label": "Owner",
+   "options": "User",
+   "reqd": 1,
+   "default": "__user",
+   "description": "Who answers for this hold."
+  },
+  {
+   "fieldname": "scope_section",
+   "fieldtype": "Section Break",
+   "label": "Scope"
+  },
+  {
+   "fieldname": "scope_type",
+   "fieldtype": "Select",
+   "label": "Covers",
+   "options": "Record\nDoctype\nParty",
+   "default": "Record",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "label": "Doctype",
+   "options": "DocType",
+   "depends_on": "eval:doc.scope_type!='Party'",
+   "mandatory_depends_on": "eval:doc.scope_type!='Party'"
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Record",
+   "options": "reference_doctype",
+   "depends_on": "eval:doc.scope_type=='Record'",
+   "mandatory_depends_on": "eval:doc.scope_type=='Record'"
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Link",
+   "label": "Party",
+   "options": "Party",
+   "depends_on": "eval:doc.scope_type=='Party'",
+   "mandatory_depends_on": "eval:doc.scope_type=='Party'"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "Created from",
+   "depends_on": "eval:doc.scope_type=='Doctype'",
+   "description": "Records of the doctype created on or after this date. Empty: from the start."
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "Created until",
+   "depends_on": "eval:doc.scope_type=='Doctype'",
+   "description": "Records of the doctype created on or before this date. Empty: to this day and after."
+  },
+  {
+   "fieldname": "reason_section",
+   "fieldtype": "Section Break",
+   "label": "Reason"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "release_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "released_on",
+   "fieldtype": "Datetime",
+   "label": "Released on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "released_by",
+   "fieldtype": "Link",
+   "label": "Released by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "classification",
+   "fieldtype": "Link",
+   "label": "Classification",
+   "options": "Classification Level",
+   "default": "confidential",
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-19 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Records",
+ "name": "Legal Hold",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Records Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "show_title_field_in_link": 1,
+ "track_changes": 0
+}

@@ -12,6 +12,19 @@ export {
   type RequestOptions,
 } from "./client";
 export { errorKey } from "./errors";
+export {
+  abortUpload,
+  fileStatus,
+  isReady,
+  resumeUpload,
+  uploadFile,
+  waitForFile,
+  type FileRef,
+  type FileTarget,
+  type ScanStatus,
+  type TransferStatus,
+  type UploadOptions,
+} from "./files";
 export { can, canAny } from "./permissions";
 export {
   useList,

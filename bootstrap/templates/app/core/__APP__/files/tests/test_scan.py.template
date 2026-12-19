@@ -1,0 +1,112 @@
+"""The antivirus flow: quarantine, scan, release (guide 208 §4, BE-FILE-007, 008)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files import clamav, download, scan
+from @@APP@@.files.tests.utils import EICAR, attach, declared, policy, requires_store, todo
+from @@APP@@.sdk.capabilities import VIRUS_SCANNER, ScanRequest, ScanResult
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.files import Antivirus
+from @@APP@@.sdk.testing import fake_provider
+
+
+class Scanner:
+    """A virus_scanner answering STATUS for every object."""
+
+    def __init__(self, status: str, signature: str | None = None) -> None:
+        self.status = status
+        self.signature = signature
+        self.scanned: list[ScanRequest] = []
+
+    def scan(self, data: ScanRequest) -> ScanResult:
+        self.scanned.append(data)
+        return ScanResult(status=self.status, signature=self.signature)  # type: ignore[arg-type]
+
+
+def events(name: str) -> list[tuple[str, str]]:
+    rows = frappe.get_all(
+        "Audit Event",
+        filters={"ref_doctype": "File", "ref_name": name},
+        fields=["event", "category"],
+        order_by="seq asc",
+    )
+    return [(row.event, row.category) for row in rows]
+
+
+class TestScan(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+        self.todo = todo()
+
+    def test_be_file_008_a_clean_file_moves_to_its_class(self) -> None:
+        doc = attach("ToDo", self.todo)
+        with fake_provider(VIRUS_SCANNER, Scanner("clean")) as scanner:
+            self.assertEqual(scan.scan_once(doc.name), "clean")
+        self.assertEqual(scanner.scanned[0].key, doc.object_key)
+        doc.reload()
+        self.assertEqual(doc.storage_class, "attachments")
+        self.assertEqual(doc.object_key, f"attachments/@@APP@@/files/{doc.object_id}")
+        self.assertIn(("released", "data"), events(doc.name))
+
+    def test_be_file_008_an_infected_file_stays_in_quarantine_and_is_audited(self) -> None:
+        doc = attach("ToDo", self.todo)
+        with fake_provider(VIRUS_SCANNER, Scanner("infected", "Test.Virus")):
+            self.assertEqual(scan.scan_once(doc.name), "infected")
+        doc.reload()
+        self.assertEqual(doc.storage_class, "quarantine")
+        self.assertEqual(doc.scan_detail, "Test.Virus")
+        self.assertIn(("infected", "security"), events(doc.name))
+        with self.assertRaises(AppError) as caught:
+            download.check_readable(doc)
+        self.assertEqual(caught.exception.code.code, "core.files.infected")
+
+    def test_dom_cap_006_without_a_scanner_required_files_stay_blocked(self) -> None:
+        doc = attach("ToDo", self.todo, source="external")
+        from @@APP@@.sdk.capabilities import NoScanner
+
+        with fake_provider(VIRUS_SCANNER, NoScanner()):
+            self.assertEqual(scan.scan_once(doc.name), "pending")
+        doc.reload()
+        with self.assertRaises(AppError) as caught:
+            download.check_readable(doc)
+        self.assertEqual(caught.exception.code.code, "core.files.scan_pending")
+
+    def test_be_file_008_an_async_file_is_readable_while_it_waits(self) -> None:
+        with declared(("ToDo", None, policy(antivirus=Antivirus.ASYNC))):
+            doc = attach("ToDo", self.todo)
+        self.assertEqual(doc.scan_status, "pending")
+        download.check_readable(doc)
+
+    def test_a_file_too_large_to_scan(self) -> None:
+        with declared(("ToDo", None, policy(antivirus=Antivirus.ASYNC))):
+            released = attach("ToDo", self.todo)
+            blocked = attach("ToDo", self.todo, source="external")
+        with fake_provider(VIRUS_SCANNER, Scanner("too_large")):
+            self.assertEqual(scan.scan_once(released.name), "too_large")
+            self.assertEqual(scan.scan_once(blocked.name), "too_large")
+        released.reload()
+        blocked.reload()
+        self.assertEqual(released.storage_class, "attachments")
+        download.check_readable(released)
+        self.assertEqual(blocked.storage_class, "quarantine")
+        with self.assertRaises(AppError) as caught:
+            download.check_readable(blocked)
+        self.assertEqual(caught.exception.code.code, "core.files.not_scannable")
+
+    def test_clamav_flags_the_antivirus_test_file(self) -> None:
+        if not clamav.ClamAV().available():
+            self.skipTest("no clamd configured on this site")
+        clean = attach("ToDo", self.todo)
+        infected = attach("ToDo", self.todo, EICAR, file_name="eicar.txt")
+        self.assertEqual(scan.scan_once(clean.name), "clean")
+        self.assertEqual(scan.scan_once(infected.name), "infected")
+        self.assertIn("Eicar", frappe.db.get_value("File", infected.name, "scan_detail"))
+
+    def test_clamav_answers(self) -> None:
+        self.assertEqual(clamav.parse("stream: OK").status, "clean")
+        found = clamav.parse("stream: Win.Test.EICAR_HDB-1 FOUND")
+        self.assertEqual((found.status, found.signature), ("infected", "Win.Test.EICAR_HDB-1"))
+        self.assertEqual(clamav.parse("INSTREAM size limit exceeded. ERROR").status, "too_large")
+        self.assertEqual(clamav.parse("something else").status, "unavailable")

@@ -1,0 +1,6 @@
+"""Core's provider of the `virus_scanner` capability: ClamAV, when the site configures it
+(BE-FILE-007, 008, DOM-CAP-001: a provider registers a class of its interface)."""
+
+from @@APP@@.files.clamav import ClamAV
+
+__all__ = ["ClamAV"]

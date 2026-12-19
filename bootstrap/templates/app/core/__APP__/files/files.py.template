@@ -1,0 +1,49 @@
+"""Core's file policies (guide 208, BE-FILE-005): Frappe's own doctypes, and the default of every
+doctype without a policy of its own (Desk attachments).
+
+Feature apps declare their own in their features' `files.py`; these never cover them.
+"""
+
+from @@APP@@.classification.constants import PUBLIC as PUBLIC_LEVEL
+from @@APP@@.files.constants import ATTACHMENTS, PUBLIC, GiB, MiB
+from @@APP@@.records.constants import DEFAULT_RETENTION_CLASS
+from @@APP@@.sdk.files import Antivirus, FilePolicy
+
+IMAGES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+
+# Any type but programs, scanned after upload; the site's max_file_size stays the ceiling.
+DEFAULT = FilePolicy(
+    storage_class=ATTACHMENTS,
+    allowed_types=None,
+    max_size=1 * GiB,
+    antivirus=Antivirus.ASYNC,
+    retention_class=DEFAULT_RETENTION_CLASS,
+)
+
+# Deliberately public images (BE-FILE-002): avatars, letter heads, and a System Manager's
+# public upload to a doctype without a policy (website images).
+PUBLIC_IMAGE = FilePolicy(
+    storage_class=PUBLIC,
+    allowed_types=IMAGES,
+    max_size=10 * MiB,
+    antivirus=Antivirus.ASYNC,
+    retention_class=DEFAULT_RETENTION_CLASS,
+    classification=PUBLIC_LEVEL,
+)
+PUBLIC_DEFAULT = PUBLIC_IMAGE
+
+# Email attachments: received mail comes from outside and is scanned before anyone opens it
+# (BE-FILE-007, applied to every external source).
+EMAIL = FilePolicy(
+    storage_class=ATTACHMENTS,
+    allowed_types=None,
+    max_size=1 * GiB,
+    antivirus=Antivirus.ASYNC,
+    retention_class=DEFAULT_RETENTION_CLASS,
+)
+
+POLICIES = {
+    ("User", "user_image"): PUBLIC_IMAGE,
+    ("Letter Head", None): PUBLIC_IMAGE,
+    ("Communication", None): EMAIL,
+}

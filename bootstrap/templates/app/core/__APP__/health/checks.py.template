@@ -2,8 +2,8 @@
 
 `run()` answers each check with `ok` and, when it fails, a short reason; the deploy smoke test
 (DEL-CD step 7) and monitors use it through `bench --site <site> core-health` or
-`/api/ext/health` with the site's token. The object store, antivirus and search checks come
-with their services.
+`/api/ext/health` with the site's token. The object store and the antivirus are checked
+where they are configured (guide 208); the search checks come with search.
 """
 
 from __future__ import annotations
@@ -38,6 +38,12 @@ def run(*, web: bool = True) -> dict[str, Result]:
         "scheduler": scheduler,
         "socketio": socketio,
     }
+    from @@APP@@.files import clamav, store
+
+    if store.configured():
+        checks["object_store"] = object_store
+    if clamav.ClamAV().available():
+        checks["virus_scanner"] = virus_scanner
     if web:
         checks = {"web": web_server, **checks}
     results: dict[str, Result] = {}
@@ -72,6 +78,19 @@ def redis_cache() -> None:
 
 def redis_queue() -> None:
     if not get_redis_conn().ping():
+        raise RuntimeError("no answer")
+
+
+def object_store() -> None:
+    from @@APP@@.files import store
+
+    store.ping()
+
+
+def virus_scanner() -> None:
+    from @@APP@@.files import clamav
+
+    if not clamav.ClamAV().ping():
         raise RuntimeError("no answer")
 
 

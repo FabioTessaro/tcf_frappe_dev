@@ -3,6 +3,7 @@
 @@IF IS_CORE@@
 @@APP@@.audit.patches.create_auditor_role
 @@APP@@.party.patches.create_party_manager_role
+@@APP@@.records.patches.create_records_manager_role
 @@ENDIF IS_CORE@@
 
 [post_model_sync]
@@ -11,4 +12,6 @@
 @@APP@@.auth.patches.apply_security_settings
 @@APP@@.account.patches.enable_portal_languages
 @@APP@@.classification.patches.install_recommended_levels
+@@APP@@.records.patches.install_default_retention_class
+@@APP@@.classification.patches.restrict_storage_classes
 @@ENDIF IS_CORE@@

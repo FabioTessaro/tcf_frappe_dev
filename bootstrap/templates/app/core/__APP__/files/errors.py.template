@@ -1,0 +1,75 @@
+"""Error codes of file storage (guide 30, guide 208)."""
+
+from frappe.utils.translations import N_
+from pydantic import BaseModel, ConfigDict
+
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class TypeRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content_type: str
+
+
+class SizeLimit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    limit: str
+
+
+class ClassNotAllowed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: str
+    storage_class: str
+
+
+class PolicyRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    policy: str
+
+
+class ClassRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    storage_class: str
+
+
+class FileErrors(ErrorCatalog):
+    namespace = "core.files"
+
+    # BE-FILE-001: no file is stored on the server's disk outside development.
+    STORE_NOT_CONFIGURED = ErrorCode(503, N_("File storage is not available. Try again later."))
+    # BE-FILE-005: every upload is checked against its record's policy.
+    TYPE_NOT_ALLOWED = ErrorCode(
+        422, N_("Files of type {content_type} cannot be added here."), TypeRef
+    )
+    TOO_LARGE = ErrorCode(422, N_("The file is too large: use at most {limit}."), SizeLimit)
+    # DOM-CLS-005: classified files stay in the storage classes their level allows.
+    CLASS_NOT_ALLOWED = ErrorCode(
+        422,
+        N_("Files classified {level} cannot be stored in {storage_class}."),
+        ClassNotAllowed,
+    )
+    # BE-FILE-008: no access before a required scan, never to an infected file.
+    SCAN_PENDING = ErrorCode(409, N_("The file is being checked for viruses. Try again shortly."))
+    INFECTED = ErrorCode(403, N_("The file contains a virus and cannot be opened."))
+    NOT_SCANNABLE = ErrorCode(
+        403, N_("The file is too large to be checked for viruses and cannot be opened.")
+    )
+    # BE-FILE-009: stored bytes never change; a changed object is not served.
+    IMMUTABLE = ErrorCode(409, N_("This file cannot be changed: upload a new one instead."))
+    CHECKSUM_MISMATCH = ErrorCode(
+        409, N_("The file's contents do not match what was uploaded. Upload it again.")
+    )
+    PRIVACY_FIXED = ErrorCode(
+        422, N_("Whether a file is public is decided by where it is attached.")
+    )
+    # Large-file transfers (guide 208 §5).
+    TRANSFER_NOT_FOUND = ErrorCode(404, N_("This upload does not exist or has expired."))
+    TRANSFER_INCOMPLETE = ErrorCode(422, N_("Some parts of the file have not been uploaded yet."))
+    NOT_DIRECT = ErrorCode(422, N_("Upload this file in one request."))
+    LARGE_FILE = ErrorCode(422, N_("Upload this file in parts."))
+    # BE-FILE-006: settings tighten the code's policies, never loosen them.
+    POLICY_UNKNOWN = ErrorCode(422, N_("There is no file policy {policy}."), PolicyRef)
+    POLICY_LOOSENED = ErrorCode(
+        422, N_("Settings may only tighten the file policy {policy}, not loosen it."), PolicyRef
+    )
+    CLASS_UNKNOWN = ErrorCode(422, N_("There is no storage class {storage_class}."), ClassRef)

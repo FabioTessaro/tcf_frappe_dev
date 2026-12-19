@@ -1,0 +1,58 @@
+{
+ "actions": [],
+ "creation": "2026-12-19 22:00:00.000000",
+ "description": "Tightens one file policy of the code (BE-FILE-006): a lower size limit, a stricter antivirus mode, fewer types. Never looser than the code.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "policy",
+  "max_size",
+  "antivirus",
+  "allowed_types"
+ ],
+ "fields": [
+  {
+   "fieldname": "policy",
+   "fieldtype": "Data",
+   "label": "Policy",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The policy's id, e.g. @@APP@@.files:Communication."
+  },
+  {
+   "fieldname": "max_size",
+   "fieldtype": "Int",
+   "label": "Max size (bytes)",
+   "non_negative": 1,
+   "in_list_view": 1,
+   "description": "Empty: the code's limit."
+  },
+  {
+   "fieldname": "antivirus",
+   "fieldtype": "Select",
+   "label": "Antivirus",
+   "options": "\nasync\nrequired",
+   "in_list_view": 1,
+   "description": "Empty: the code's mode."
+  },
+  {
+   "fieldname": "allowed_types",
+   "fieldtype": "Small Text",
+   "label": "Allowed types",
+   "description": "MIME types, one per line, among the code's. Empty: the code's types."
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-19 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "@@APP_MODULE@@ Shared",
+ "name": "File Policy Tightening",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

@@ -23,17 +23,17 @@ skip frontend/stylelint.shared.js
 skip LICENSE
 skip uv.lock
 skip frontend/yarn.lock
-adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 9bf7dbcd8862
+adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 61151ccdd9fd
 adapt .gitignore common/.gitignore.template 1fb81460750e
 adapt README.md common/README.md.template 3f7c731751bf
 adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
-adapt justfile common/justfile.template 96fa1c5e1b41
-adapt pyproject.toml common/pyproject.toml.template 49308b81404b
+adapt justfile common/justfile.template 4e27ab099873
+adapt pyproject.toml common/pyproject.toml.template 7f7ac38a671c
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
-adapt contracts.json core/contracts.json.template 89ea02099bc7
+adapt contracts.json core/contracts.json.template 0233446e960f
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template 2e75d5b463f1
+adapt docs/conformance.md common/docs/conformance.md.template f41401fca088
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
 adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
@@ -45,10 +45,10 @@ skip docs/adr/0006-set-password-links.md
 
 # --- Backend: the app package ------------------------------------------------
 adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
-adapt __APP__/hooks.py common/__APP__/hooks.py.template f63742cc3d18
-adapt __APP__/modules.txt common/__APP__/modules.txt.template 588b41a9d423
-adapt __APP__/patches.txt common/__APP__/patches.txt.template f849aafb2aa2
-adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 6e9c50e4737d
+adapt __APP__/hooks.py common/__APP__/hooks.py.template d329c5eb18e4
+adapt __APP__/modules.txt common/__APP__/modules.txt.template 5bc979b189c5
+adapt __APP__/patches.txt common/__APP__/patches.txt.template cefa51438046
+adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 01386e65cb03
 skip __APP__/locale/*.po
 copy __APP__/public/.gitkeep
 copy __APP__/interface/__init__.py
@@ -196,6 +196,63 @@ copy __APP__/health/constants.py
 copy __APP__/health/endpoint.py
 copy __APP__/health/tests/__init__.py
 copy __APP__/health/tests/test_health.py
+
+# File storage (guide 208): the object store, policies, antivirus, the download
+# route and transfers in parts; records management (guide 304): retention
+# classes and legal holds; the virus_scanner provider and the bench commands.
+copy __APP__/__APP___shared/doctype/file_policy_tightening/__init__.py
+copy __APP__/__APP___shared/doctype/file_policy_tightening/file_policy_tightening.json
+copy __APP__/__APP___shared/doctype/file_policy_tightening/file_policy_tightening.py
+copy __APP__/classification/patches/restrict_storage_classes.py
+copy __APP__/files/__init__.py
+copy __APP__/files/api.py
+copy __APP__/files/checks.py
+copy __APP__/files/clamav.py
+copy __APP__/files/constants.py
+copy __APP__/files/download.py
+copy __APP__/files/errors.py
+copy __APP__/files/events.py
+copy __APP__/files/file.py
+copy __APP__/files/files.py
+copy __APP__/files/jobs.py
+copy __APP__/files/migrate.py
+copy __APP__/files/policies.py
+copy __APP__/files/scan.py
+copy __APP__/files/service.py
+copy __APP__/files/setup.py
+copy __APP__/files/storage.py
+copy __APP__/files/store.py
+copy __APP__/files/tests/__init__.py
+copy __APP__/files/tests/test_api.py
+copy __APP__/files/tests/test_download.py
+copy __APP__/files/tests/test_follow.py
+copy __APP__/files/tests/test_scan.py
+copy __APP__/files/tests/test_storage.py
+copy __APP__/files/tests/test_transfer.py
+copy __APP__/files/tests/utils.py
+copy __APP__/files/transfer.py
+copy __APP__/interface/virus_scanner.py
+copy __APP__/records/__init__.py
+copy __APP__/records/constants.py
+copy __APP__/records/doctype/__init__.py
+copy __APP__/records/doctype/legal_hold/__init__.py
+copy __APP__/records/doctype/legal_hold/legal_hold.json
+copy __APP__/records/doctype/legal_hold/legal_hold.py
+copy __APP__/records/doctype/retention_class/__init__.py
+copy __APP__/records/doctype/retention_class/retention_class.json
+copy __APP__/records/doctype/retention_class/retention_class.py
+copy __APP__/records/errors.py
+copy __APP__/records/patches/__init__.py
+copy __APP__/records/patches/create_records_manager_role.py
+copy __APP__/records/patches/install_default_retention_class.py
+copy __APP__/records/service.py
+copy __APP__/records/tests/__init__.py
+copy __APP__/records/tests/test_records.py
+copy __APP__/sdk/files.py
+copy __APP__/sdk/records.py
+copy __APP__/tests/contract/test_files.py
+copy frontend/src/shared/frappe/files.test.ts
+copy frontend/src/shared/frappe/files.ts
 
 # The integration API (guide 204): clients, router, idempotency.
 copy __APP__/integration/__init__.py
@@ -364,9 +421,9 @@ copy frontend/src/shared/frappe/session.ts
 copy frontend/src/shared/frappe/session.test.ts
 copy frontend/src/shared/frappe/types.ts
 # Generated from the framework's error codes only.
-adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template 2b5a8beda1f2
-adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 5ce2eac56d0a
-adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 99054befa373
+adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template 4bab0c6f8816
+adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template fe52bb74a90c
+adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 55e304895036
 copy frontend/src/shared/i18n/apply-language.ts
 copy frontend/src/shared/i18n/apply-language.test.ts
 copy frontend/src/shared/i18n/index.ts

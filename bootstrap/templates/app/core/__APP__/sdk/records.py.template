@@ -1,0 +1,39 @@
+"""Records management for every app (guide 304, guide 202 `sdk.records`).
+
+    if records.on_hold(doc): ...                   # SEC-REC-004
+    records.retention_class("core-default")         # label, period, trigger, disposition
+
+Holds are enforced by core on every business doctype and every stored file; apps ask only to
+explain the state to users (e.g. hide a delete action).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from @@APP@@.records import service
+from @@APP@@.records.constants import DEFAULT_RETENTION_CLASS
+
+__all__ = ["DEFAULT_RETENTION_CLASS", "RetentionClassInfo", "on_hold", "retention_class"]
+
+
+class RetentionClassInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    code: str
+    label: str
+    retention_period: int
+    period_unit: str
+    trigger: str
+    disposition: str
+
+
+def on_hold(doc: Any) -> bool:
+    """Whether DOC (for a File: also its record) is under an active legal hold."""
+    return service.on_hold(doc)
+
+
+def retention_class(code: str) -> RetentionClassInfo | None:
+    found = service.retention_class(code)
+    return RetentionClassInfo(**found) if found else None

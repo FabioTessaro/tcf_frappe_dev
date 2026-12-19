@@ -1,0 +1,174 @@
+"""Background jobs of file storage (guide 208): checksums, retries and cleanup."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import timedelta
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import add_to_date, now_datetime
+
+from @@APP@@.audit import service as audit
+from @@APP@@.files import checks, policies, service, store
+from @@APP@@.files.constants import (
+    GENERIC_TYPE,
+    ORPHAN_HOURS,
+    REVERIFY_DAYS,
+    SCAN_RETRY_MINUTES,
+)
+from @@APP@@.sdk.logging import AppLogger
+
+FILE = "File"
+log = AppLogger("@@APP@@.files")
+
+
+def enqueue_verify(name: str) -> None:
+    frappe.enqueue(
+        "@@APP@@.files.jobs.verify",
+        queue="long",
+        file=name,
+        enqueue_after_commit=True,
+        job_id=f"@@APP@@:file_verify:{name}",
+        deduplicate=True,
+    )
+
+
+def verify(file: str) -> str:
+    """The job: `verify_once` and commit."""
+    outcome = verify_once(file)
+    frappe.db.commit()  # nosemgrep: a background job commits its own work
+    return outcome
+
+
+def verify_once(file: str) -> str:
+    """Read FILE in full: its SHA-256 (recorded, or compared with the uploader's), its type by
+    content against the policy; then the scan. For large-file transfers and re-checks."""
+    doc = service.load(file)
+    bucket = store.bucket(doc.storage_class)
+    head = b""
+    digest = hashlib.sha256()
+    for chunk in store.chunks(bucket, doc.object_key):
+        if len(head) < checks.HEAD_BYTES:
+            head += chunk[: checks.HEAD_BYTES - len(head)]
+        digest.update(chunk)
+    found = digest.hexdigest()
+    expected = doc.sha256
+    if expected and expected != found:
+        _corrupt(doc, expected, found)
+        return "corrupt"
+    content_type = checks.detect(head, doc.file_name or "")
+    registered = policies.by_id(doc.policy or "")
+    if registered is not None:
+        try:
+            checks.check_type(registered.policy, content_type)
+        except Exception:
+            _reject(doc, content_type)
+            return "rejected"
+    frappe.db.set_value(
+        FILE,
+        file,
+        {
+            "sha256": found,
+            "content_hash": found,
+            "content_type": content_type
+            if doc.content_type in ("", None, GENERIC_TYPE)
+            else doc.content_type,
+            "etag": store.etag(bucket, doc.object_key),
+            "verified_on": now_datetime(),
+            "transfer_status": "stored",
+        },
+        update_modified=False,
+    )
+    if doc.scan_status == "pending":
+        from @@APP@@.files import scan
+
+        scan.scan_once(file)
+    return "stored"
+
+
+def _corrupt(doc: Document, expected: str, found: str) -> None:
+    frappe.db.set_value(FILE, doc.name, "transfer_status", "corrupt", update_modified=False)
+    audit.record(
+        "checksum_mismatch",
+        category="security",
+        doc=doc,
+        data={"expected_sha256": expected, "found_sha256": found},
+    )
+
+
+def _reject(doc: Document, content_type: str) -> None:
+    """A large upload whose content is not of an allowed type: removed, and its uploader told."""
+    owner, name = doc.owner, doc.name
+    # perm-bypass: the system removes what its policy refuses.
+    frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+    frappe.publish_realtime(
+        "file_rejected",
+        {"file": name, "code": "core.files.type_not_allowed", "content_type": content_type},
+        user=owner,
+        after_commit=True,
+    )
+
+
+def retry_scans() -> None:
+    """Hourly: scan again the files still pending (the scanner was unavailable)."""
+    from @@APP@@.files import scan
+
+    before = add_to_date(now_datetime(), minutes=-SCAN_RETRY_MINUTES)
+    for name in frappe.get_all(
+        FILE,
+        filters={"scan_status": "pending", "transfer_status": "stored", "modified": ["<", before]},
+        pluck="name",
+        limit=500,
+    ):
+        scan.enqueue(name)
+
+
+def purge_orphans() -> None:
+    """Daily: delete stored files never attached to a record within a day (BE-FILE-004), and
+    abort large-file uploads never completed."""
+    before = add_to_date(now_datetime(), hours=-ORPHAN_HOURS)
+    names = frappe.get_all(
+        FILE,
+        filters={
+            "is_folder": 0,
+            "object_key": ["is", "set"],
+            "attached_to_name": ["is", "not set"],
+            "creation": ["<", before],
+        },
+        pluck="name",
+        limit=1000,
+    )
+    for name in names:
+        # perm-bypass: the system removes what no record claimed.
+        frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+    if names:
+        log.info("orphan files deleted", count=len(names))
+    stale = 0
+    cutoff = (now_datetime() - timedelta(hours=ORPHAN_HOURS)).replace(tzinfo=None)
+    for bucket in sorted(set(store.storage_classes().values())):
+        try:
+            uploads = store.stale_multiparts(bucket, cutoff)
+        except Exception:  # a bucket the deployment did not create
+            log.warning("bucket not listed", bucket=bucket)
+            continue
+        for key, upload_id in uploads:
+            store.abort_multipart(bucket, key, upload_id)
+            stale += 1
+    if stale:
+        log.info("abandoned uploads aborted", count=stale)
+    frappe.db.commit()  # nosemgrep: a scheduled job commits its own work
+
+
+def reverify() -> None:
+    """Daily: read in full again the immutable files of controlled levels last verified more
+    than REVERIFY_DAYS ago (BE-FILE-009)."""
+    before = add_to_date(now_datetime(), days=-REVERIFY_DAYS)
+    for row in frappe.get_all(
+        FILE,
+        filters={"immutable": 1, "transfer_status": "stored", "verified_on": ["<", before]},
+        fields=["name", "classification"],
+        limit=200,
+    ):
+        if checks.controlled(row.classification):
+            enqueue_verify(row.name)

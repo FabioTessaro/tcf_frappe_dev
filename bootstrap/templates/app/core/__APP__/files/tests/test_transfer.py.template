@@ -1,0 +1,107 @@
+"""Large-file transfers in parts, straight to the object store (guide 208 §5)."""
+
+import hashlib
+
+import frappe
+import requests  # type: ignore[import-untyped]  # requests comes with Frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.files import jobs, transfer
+from @@APP@@.files.constants import MiB
+from @@APP@@.files.tests.utils import (
+    PNG,
+    browser_endpoint_is_internal,
+    declared,
+    policy,
+    requires_store,
+    todo,
+)
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.files import Antivirus
+from @@APP@@.sdk.testing import make_user
+
+LARGE = policy(direct_transfer=True, max_size=64 * MiB, antivirus=Antivirus.OFF)
+# Every part but the last is at least 5 MiB (the S3 minimum): one part here.
+CONTENT = PNG + b"\x00" * 1000
+
+
+class TestTransfer(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def setUp(self) -> None:
+        requires_store(self)
+        frappe.set_user("Administrator")
+        self.todo = todo()
+
+    def upload(self, content: bytes, sha256: str | None = None) -> str:
+        started = transfer.start(
+            doctype="ToDo",
+            name=self.todo,
+            field=None,
+            file_name="big.png",
+            size=len(content),
+            sha256=sha256,
+        )
+        self.assertEqual(started["parts"], 1)
+        with browser_endpoint_is_internal():
+            urls = transfer.sign(started["transfer"], [1])
+        response = requests.put(urls["1"], data=content, timeout=30)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(transfer.uploaded(started["transfer"]), [1])
+        return str(started["transfer"])
+
+    def test_a_large_file_is_uploaded_in_parts_then_verified(self) -> None:
+        with declared(("ToDo", None, LARGE)):
+            started = self.upload(CONTENT, hashlib.sha256(CONTENT).hexdigest())
+            doc = transfer.complete(started)
+            self.assertEqual(doc.transfer_status, "verifying")
+            self.assertEqual(jobs.verify_once(doc.name), "stored")
+        doc.reload()
+        self.assertEqual(doc.sha256, hashlib.sha256(CONTENT).hexdigest())
+        self.assertEqual(doc.content_type, "image/png")
+        self.assertEqual(doc.file_size, len(CONTENT))
+        self.assertEqual(doc.transfer_status, "stored")
+
+    def test_be_file_009_a_wrong_checksum_marks_the_file_corrupt(self) -> None:
+        with declared(("ToDo", None, LARGE)):
+            started = self.upload(CONTENT, "0" * 64)
+            doc = transfer.complete(started)
+            self.assertEqual(jobs.verify_once(doc.name), "corrupt")
+        self.assertEqual(frappe.db.get_value("File", doc.name, "transfer_status"), "corrupt")
+
+    def test_a_transfer_with_missing_parts_cannot_complete(self) -> None:
+        with declared(("ToDo", None, LARGE)):
+            started = transfer.start(
+                doctype="ToDo",
+                name=self.todo,
+                field=None,
+                file_name="big.png",
+                size=len(CONTENT),
+            )
+            with self.assertRaises(AppError) as caught:
+                transfer.complete(started["transfer"])
+            transfer.abort(started["transfer"])
+        self.assertEqual(caught.exception.code.code, "core.files.transfer_incomplete")
+
+    def test_a_policy_without_direct_transfer_refuses_it(self) -> None:
+        with self.assertRaises(AppError) as caught:
+            transfer.start(doctype="ToDo", name=self.todo, field=None, file_name="x.bin", size=10)
+        self.assertEqual(caught.exception.code.code, "core.files.not_direct")
+
+    def test_another_user_cannot_use_a_transfer(self) -> None:
+        with declared(("ToDo", None, LARGE)):
+            started = transfer.start(
+                doctype="ToDo",
+                name=self.todo,
+                field=None,
+                file_name="big.png",
+                size=len(CONTENT),
+            )
+            frappe.set_user(make_user("file-other@example.com"))
+            with self.assertRaises(AppError) as caught:
+                transfer.sign(started["transfer"], [1])
+            frappe.set_user("Administrator")
+            transfer.abort(started["transfer"])
+        self.assertEqual(caught.exception.code.code, "core.files.transfer_not_found")
+
+    def test_part_sizes_stay_within_the_store_s_part_count(self) -> None:
+        self.assertEqual(transfer.part_size_for(10 * MiB), 64 * MiB)
+        self.assertGreater(transfer.part_size_for(10_000 * 64 * MiB + 1), 64 * MiB)

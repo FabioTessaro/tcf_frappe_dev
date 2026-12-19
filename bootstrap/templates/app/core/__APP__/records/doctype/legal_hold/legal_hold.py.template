@@ -1,0 +1,63 @@
+"""Legal Hold: while active, the records it covers are neither changed nor disposed of
+(guide 304, SEC-REC-004)."""
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import getdate, now_datetime
+
+from @@APP@@.records import service
+from @@APP@@.records.constants import (
+    ACTIVE,
+    RELEASED,
+    SCOPE_DOCTYPE,
+    SCOPE_PARTY,
+    SCOPE_RECORD,
+)
+from @@APP@@.records.errors import RecordsErrors
+
+
+class LegalHold(Document):  # type: ignore[misc]  # Frappe is untyped
+    status: str
+    scope_type: str
+    reference_doctype: str | None
+    reference_name: str | None
+    party: str | None
+    from_date: str | None
+    to_date: str | None
+    released_on: object
+    released_by: str | None
+
+    def validate(self) -> None:
+        before = self.get_doc_before_save()
+        if before is not None and before.status == RELEASED:
+            raise RecordsErrors.HOLD_RELEASED()
+        self._check_scope()
+        if self.status == RELEASED and not self.released_on:
+            self.released_on = now_datetime()
+            self.released_by = frappe.session.user
+
+    def _check_scope(self) -> None:
+        if self.scope_type == SCOPE_RECORD:
+            complete = bool(self.reference_doctype and self.reference_name)
+            self.party = self.from_date = self.to_date = None
+        elif self.scope_type == SCOPE_DOCTYPE:
+            complete = bool(self.reference_doctype)
+            self.reference_name = self.party = None
+            if self.from_date and self.to_date and getdate(self.to_date) < getdate(self.from_date):
+                raise RecordsErrors.HOLD_PERIOD_INVALID()
+        elif self.scope_type == SCOPE_PARTY:
+            complete = bool(self.party)
+            self.reference_doctype = self.reference_name = None
+            self.from_date = self.to_date = None
+        else:
+            complete = False
+        if not complete:
+            raise RecordsErrors.HOLD_SCOPE_INCOMPLETE()
+
+    def on_update(self) -> None:
+        service.clear_cache()
+
+    def on_trash(self) -> None:
+        if self.status == ACTIVE:
+            raise RecordsErrors.HOLD_ACTIVE()
+        service.clear_cache()

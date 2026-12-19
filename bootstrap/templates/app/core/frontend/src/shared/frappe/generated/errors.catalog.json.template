@@ -1,5 +1,5 @@
 {
-  "//": "GENERATED \u2014 do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export",
+  "//": "GENERATED \u2014 do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/files/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/records/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export",
   "codes": {
     "core.account.language_unavailable": {
       "status": 422,
@@ -121,6 +121,121 @@
       "message": "Use a value of at least {limit}.",
       "params": {
         "limit": "number"
+      },
+      "deprecated": false
+    },
+    "core.files.checksum_mismatch": {
+      "status": 409,
+      "message": "The file's contents do not match what was uploaded. Upload it again.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.class_not_allowed": {
+      "status": 422,
+      "message": "Files classified {level} cannot be stored in {storage_class}.",
+      "params": {
+        "level": "string",
+        "storage_class": "string"
+      },
+      "deprecated": false
+    },
+    "core.files.class_unknown": {
+      "status": 422,
+      "message": "There is no storage class {storage_class}.",
+      "params": {
+        "storage_class": "string"
+      },
+      "deprecated": false
+    },
+    "core.files.immutable": {
+      "status": 409,
+      "message": "This file cannot be changed: upload a new one instead.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.infected": {
+      "status": 403,
+      "message": "The file contains a virus and cannot be opened.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.large_file": {
+      "status": 422,
+      "message": "Upload this file in parts.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.not_direct": {
+      "status": 422,
+      "message": "Upload this file in one request.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.not_scannable": {
+      "status": 403,
+      "message": "The file is too large to be checked for viruses and cannot be opened.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.policy_loosened": {
+      "status": 422,
+      "message": "Settings may only tighten the file policy {policy}, not loosen it.",
+      "params": {
+        "policy": "string"
+      },
+      "deprecated": false
+    },
+    "core.files.policy_unknown": {
+      "status": 422,
+      "message": "There is no file policy {policy}.",
+      "params": {
+        "policy": "string"
+      },
+      "deprecated": false
+    },
+    "core.files.privacy_fixed": {
+      "status": 422,
+      "message": "Whether a file is public is decided by where it is attached.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.scan_pending": {
+      "status": 409,
+      "message": "The file is being checked for viruses. Try again shortly.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.store_not_configured": {
+      "status": 503,
+      "message": "File storage is not available. Try again later.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.too_large": {
+      "status": 422,
+      "message": "The file is too large: use at most {limit}.",
+      "params": {
+        "limit": "string"
+      },
+      "deprecated": false
+    },
+    "core.files.transfer_incomplete": {
+      "status": 422,
+      "message": "Some parts of the file have not been uploaded yet.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.transfer_not_found": {
+      "status": 404,
+      "message": "This upload does not exist or has expired.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.files.type_not_allowed": {
+      "status": 422,
+      "message": "Files of type {content_type} cannot be added here.",
+      "params": {
+        "content_type": "string"
       },
       "deprecated": false
     },
@@ -253,6 +368,48 @@
       "params": {
         "retry_after": "integer"
       },
+      "deprecated": false
+    },
+    "core.records.code_invalid": {
+      "status": 422,
+      "message": "Use lowercase letters, digits and hyphens, starting with a letter.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.hold_active": {
+      "status": 409,
+      "message": "Release this hold before deleting it.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.hold_period_invalid": {
+      "status": 422,
+      "message": "The end date cannot be before the start date.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.hold_released": {
+      "status": 409,
+      "message": "A released hold cannot be changed.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.hold_scope_incomplete": {
+      "status": 422,
+      "message": "Say which records this hold covers.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.legal_hold": {
+      "status": 409,
+      "message": "This record is under legal hold: it cannot be changed or deleted.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.records.period_required": {
+      "status": 422,
+      "message": "Give a retention period of at least one year or month, or keep it permanently.",
+      "params": {},
       "deprecated": false
     },
     "core.session_expired": {

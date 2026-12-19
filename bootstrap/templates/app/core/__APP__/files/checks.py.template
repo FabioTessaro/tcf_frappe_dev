@@ -1,0 +1,144 @@
+"""The checks of every upload (guide 208): type by content, size, where the file comes from,
+and its classification against the storage class (DOM-CLS-005)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import filetype  # type: ignore[import-not-found]  # filetype comes with Frappe
+import frappe
+
+from @@APP@@.classification.constants import INTERNAL
+from @@APP@@.files.constants import BLOCKED_TYPES, GENERIC_TYPE, INLINE_TYPES
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.sdk import classification
+from @@APP@@.sdk.files import Antivirus, FilePolicy, Source
+
+HEAD_BYTES = 8192
+
+_TEXT_TYPES = {
+    "csv": "text/csv",
+    "tsv": "text/tab-separated-values",
+    "json": "application/json",
+    "xml": "application/xml",
+    "md": "text/markdown",
+    "txt": "text/plain",
+}
+
+
+def detect(head: bytes, file_name: str) -> str:
+    """The MIME type of a file from its first bytes (magic bytes, BE-FILE-005); the name only
+    tells text formats apart, which have no magic bytes."""
+    kind = filetype.guess(head)
+    if kind is not None:
+        return str(kind.mime)
+    start = head.lstrip()[:512].lower()
+    if start.startswith(b"iso-10303-21"):
+        return "model/step"
+    if b"<svg" in start:
+        return "image/svg+xml"
+    if start.startswith((b"<!doctype html", b"<html")):
+        return "text/html"
+    if b"\x00" not in head and _is_text(head):
+        extension = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
+        return _TEXT_TYPES.get(extension, "text/plain")
+    return GENERIC_TYPE
+
+
+def _is_text(head: bytes) -> bool:
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as error:
+        # A multi-byte character cut at the end of the sample is still text.
+        return error.start >= len(head) - 3
+    return True
+
+
+def check_type(policy: FilePolicy, content_type: str) -> None:
+    if content_type in BLOCKED_TYPES or (
+        policy.allowed_types is not None and content_type not in policy.allowed_types
+    ):
+        raise FileErrors.TYPE_NOT_ALLOWED(content_type=content_type)
+
+
+def size_limit(policy: FilePolicy) -> int:
+    """The policy's limit, never above the site's max_file_size (guide 208 §3)."""
+    from frappe.core.api.file import get_max_file_size
+
+    return min(policy.max_size, int(get_max_file_size()))
+
+
+def check_size(policy: FilePolicy, size: int) -> None:
+    limit = size_limit(policy)
+    if size > limit:
+        raise FileErrors.TOO_LARGE(limit=_human(limit))
+
+
+def _human(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TB"
+
+
+def source_of(doc: Any) -> Source:
+    """Where the file DOC comes from (BE-FILE-007): set by the caller, an integration request,
+    a Website User or guest, a received email; otherwise a user of the organisation."""
+    from @@APP@@.sdk import party
+
+    given = doc.flags.get("file_source")
+    if given in ("internal", "external", "system"):
+        result: Source = given
+        return result
+    if getattr(frappe.local, "ext_request", None) is not None:
+        return "external"
+    user = frappe.session.user
+    if not user or user == "Guest" or party.is_external(user):
+        return "external"
+    if doc.get("attached_to_doctype") == "Communication" and doc.get("attached_to_name"):
+        received = frappe.db.get_value("Communication", doc.attached_to_name, "sent_or_received")
+        if received == "Received":
+            return "external"
+    return "internal"
+
+
+def antivirus_for(policy: FilePolicy, source: Source) -> Antivirus:
+    """External files are always scanned before anyone opens them (BE-FILE-007)."""
+    return Antivirus.REQUIRED if source == "external" else policy.antivirus
+
+
+def level_for(policy: FilePolicy, doctype: str | None, name: str | None) -> str:
+    """A file's classification: its record's level or the policy's, whichever is higher;
+    internal when neither has one (DOM-CLS-001: every File carries one)."""
+    candidates = [policy.classification]
+    if doctype and name and classification.is_classified(doctype):
+        record = frappe.db.get_value(doctype, name, classification.FIELD)
+        candidates.append(record or classification.default_level(doctype))
+    return highest([c for c in candidates if c]) or INTERNAL
+
+
+def highest(levels: list[str]) -> str | None:
+    known = classification.levels()
+    found = [level for level in levels if level]
+    if not found:
+        return None
+    return max(found, key=lambda level: known.get(level, {}).get("rank", 0))
+
+
+def check_class(level: str, storage_class: str) -> None:
+    """DOM-CLS-005: the level allows the storage class (no list: every class)."""
+    allowed = classification.levels().get(level, {}).get("allowed_storage_classes")
+    if allowed and storage_class not in allowed:
+        raise FileErrors.CLASS_NOT_ALLOWED(level=level, storage_class=storage_class)
+
+
+def controlled(level: str | None) -> bool:
+    """A level whose files are verified on read (BE-FILE-009): audited reads or authorisation."""
+    info = classification.levels().get(level or "", {})
+    return bool(info.get("audit_reads") or info.get("requires_authorisation"))
+
+
+def inline(policy: FilePolicy | None, content_type: str) -> bool:
+    return bool(policy is None or policy.inline) and content_type in INLINE_TYPES

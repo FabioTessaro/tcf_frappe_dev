@@ -1,0 +1,25 @@
+"""DOM-CLS-005: files of every level above the lowest stay out of the `public` storage class.
+Levels whose storage classes the deployment set already stay as they are."""
+
+import frappe
+
+from @@APP@@.files import store
+from @@APP@@.files.constants import INTERNAL_CLASSES, PUBLIC
+
+
+def execute() -> None:
+    rows = frappe.get_all(
+        "Classification Level", fields=["name", "rank", "allowed_storage_classes"]
+    )
+    if not rows:
+        return
+    lowest = min(int(row.rank or 0) for row in rows)
+    classes = sorted(
+        c for c in store.storage_classes() if c != PUBLIC and c not in INTERNAL_CLASSES
+    )
+    for row in rows:
+        if int(row.rank or 0) > lowest and not row.allowed_storage_classes:
+            frappe.db.set_value(
+                "Classification Level", row.name, "allowed_storage_classes", "\n".join(classes)
+            )
+    frappe.cache.delete_value("@@APP@@:classification_levels")

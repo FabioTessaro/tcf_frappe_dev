@@ -1,0 +1,139 @@
+"""Portal endpoints of file storage (guide 204, guide 208): uploads apply the record's policy,
+never Frappe's generic `upload_file` (BE-FILE-005).
+
+A feature's record decides who may add files: write permission on the record (party scope and
+classification included). Downloads are the file's URL (`download.py`).
+"""
+
+from __future__ import annotations
+
+import frappe
+from pydantic import BaseModel, ConfigDict, Field
+
+from @@APP@@.files import policies, service, transfer
+from @@APP@@.files.constants import PART_SIZE
+from @@APP@@.files.errors import FileErrors
+from @@APP@@.sdk.api import portal_api
+from @@APP@@.sdk.errors import CoreErrors
+from @@APP@@.sdk.files import FileRef
+
+
+class Target(BaseModel):
+    """The record (and Attach field, when one) a file is added to."""
+
+    model_config = ConfigDict(extra="forbid")
+    doctype: str = Field(min_length=1, max_length=140)
+    name: str = Field(min_length=1, max_length=140)
+    field: str | None = Field(default=None, max_length=140)
+
+
+class TransferStart(Target):
+    file_name: str = Field(min_length=1, max_length=140)
+    size: int = Field(gt=0)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+
+
+class TransferStarted(BaseModel):
+    transfer: str
+    part_size: int
+    parts: int
+
+
+class TransferRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    transfer: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class PartsRequest(TransferRef):
+    parts: list[int] = Field(min_length=1, max_length=100)
+
+
+class PartLinks(BaseModel):
+    urls: dict[str, str]
+
+
+class TransferState(BaseModel):
+    uploaded: list[int]
+
+
+class FileName(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file: str = Field(min_length=1, max_length=140)
+
+
+def _check_target(data: Target) -> None:
+    if not frappe.db.exists("DocType", data.doctype) or not frappe.db.exists(
+        data.doctype, data.name
+    ):
+        raise CoreErrors.NOT_FOUND()
+    if not frappe.has_permission(data.doctype, "write", data.name):
+        raise CoreErrors.FORBIDDEN()
+
+
+@portal_api(write=True)
+def upload(data: Target) -> FileRef:
+    """Add the request's file (multipart form field `file`) to the record."""
+    _check_target(data)
+    files = frappe.request.files if frappe.request else None
+    uploaded = files.get("file") if files else None
+    if uploaded is None or not uploaded.filename:
+        raise CoreErrors.VALIDATION_FAILED()
+    policy = policies.resolve(data.doctype, data.field).policy
+    if policy.direct_transfer and (uploaded.content_length or 0) > PART_SIZE:
+        raise FileErrors.LARGE_FILE()
+    doc = service.store_file(
+        uploaded.stream,
+        doctype=data.doctype,
+        name=data.name,
+        field=data.field,
+        file_name=uploaded.filename,
+        source="internal",
+    )
+    return service.ref(doc)
+
+
+@portal_api(write=True)
+def start_transfer(data: TransferStart) -> TransferStarted:
+    """Start a large-file upload in parts (policies with direct_transfer)."""
+    _check_target(data)
+    started = transfer.start(
+        doctype=data.doctype,
+        name=data.name,
+        field=data.field,
+        file_name=data.file_name,
+        size=data.size,
+        sha256=data.sha256,
+    )
+    return TransferStarted(**started)
+
+
+@portal_api(write=True)
+def sign_parts(data: PartsRequest) -> PartLinks:
+    """Signed upload links of five minutes for these parts (again to resume)."""
+    return PartLinks(urls=transfer.sign(data.transfer, data.parts))
+
+
+@portal_api()
+def transfer_state(data: TransferRef) -> TransferState:
+    return TransferState(uploaded=transfer.uploaded(data.transfer))
+
+
+@portal_api(write=True)
+def complete_transfer(data: TransferRef) -> FileRef:
+    return service.ref(transfer.complete(data.transfer))
+
+
+@portal_api(write=True)
+def abort_transfer(data: TransferRef) -> None:
+    transfer.abort(data.transfer)
+
+
+@portal_api()
+def file_status(data: FileName) -> FileRef:
+    """The scan and transfer state of a file the user may read."""
+    if not frappe.db.exists("File", data.file):
+        raise CoreErrors.NOT_FOUND()
+    doc = service.load(data.file)
+    if not frappe.has_permission("File", "read", doc):
+        raise CoreErrors.NOT_FOUND()
+    return service.ref(doc)

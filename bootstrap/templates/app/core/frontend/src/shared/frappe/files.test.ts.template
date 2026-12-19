@@ -1,0 +1,147 @@
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { server } from "../../../tests/mocks/server";
+
+import { resetClient } from "./client";
+import {
+  fileTiming,
+  isReady,
+  resumeUpload,
+  sha256,
+  uploadFile,
+  waitForFile,
+  type FileRef,
+} from "./files";
+
+const API = "/api/method/@@APP@@.files.api";
+const STORE = "http://store.test/bucket/key";
+
+const ref = (extra: Partial<FileRef> = {}): FileRef => ({
+  name: "f-1",
+  file_name: "note.txt",
+  file_url: "/private/files/abc/note.txt",
+  size: 10,
+  content_type: "text/plain",
+  sha256: null,
+  scan_status: "pending",
+  transfer_status: "",
+  classification: "internal",
+  ...extra,
+});
+
+const saved = { ...fileTiming };
+beforeEach(() => {
+  Object.assign(fileTiming, { directLimit: 8, hashLimit: 64, pollMs: 1, parallel: 2 });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  Object.assign(fileTiming, saved);
+  resetClient();
+});
+
+/** The store's part endpoint and the transfer endpoints; returns what they received. */
+function transferServer(options: { failFirstPut?: number } = {}) {
+  const seen = {
+    started: {} as Record<string, unknown>,
+    puts: [] as number[],
+    signed: [] as number[][],
+    completed: false,
+  };
+  let failures = options.failFirstPut ?? 0;
+  server.use(
+    http.post(`${API}.start_transfer`, async ({ request }) => {
+      seen.started = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ message: { transfer: "t".repeat(32), part_size: 4, parts: 3 } });
+    }),
+    http.post(`${API}.sign_parts`, async ({ request }) => {
+      const { parts } = (await request.json()) as { parts: number[] };
+      seen.signed.push(parts);
+      return HttpResponse.json({
+        message: { urls: Object.fromEntries(parts.map((n) => [String(n), `${STORE}?part=${n}`])) },
+      });
+    }),
+    http.put(STORE, ({ request }) => {
+      if (failures > 0) {
+        failures--;
+        return new HttpResponse(null, { status: 403 });
+      }
+      seen.puts.push(Number(new URL(request.url).searchParams.get("part")));
+      return new HttpResponse(null, { headers: { ETag: '"e"' } });
+    }),
+    http.get(`${API}.transfer_state`, () => HttpResponse.json({ message: { uploaded: [1, 2] } })),
+    http.post(`${API}.complete_transfer`, () => {
+      seen.completed = true;
+      return HttpResponse.json({ message: ref({ transfer_status: "verifying" }) });
+    }),
+  );
+  return seen;
+}
+
+describe("uploadFile (guide 208)", () => {
+  it("sends a small file in one multipart request to core's endpoint (BE-FILE-005)", async () => {
+    // jsdom's FormData is not Node's: the request is read where it is sent.
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(HttpResponse.json({ message: ref() }) as Response);
+    const result = await uploadFile(
+      { doctype: "ToDo", name: "T-1" },
+      new File(["hello"], "note.txt"),
+    );
+    expect(result.name).toBe("f-1");
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe(`${API}.upload`);
+    const form = init?.body as FormData;
+    expect(init?.method).toBe("POST");
+    expect(form?.get("doctype")).toBe("ToDo");
+    expect(form?.get("name")).toBe("T-1");
+    expect((form?.get("file") as File).name).toBe("note.txt");
+  });
+
+  it("sends a large file in signed parts with its SHA-256 (BE-FILE-009)", async () => {
+    const seen = transferServer();
+    let transfer = "";
+    const progress: number[] = [];
+    const file = new File(["0123456789"], "big.step");
+    await uploadFile({ doctype: "ToDo", name: "T-1" }, file, {
+      onTransfer: (id) => (transfer = id),
+      onProgress: (sent) => progress.push(sent),
+    });
+    expect(transfer).toHaveLength(32);
+    expect(seen.started).toMatchObject({
+      file_name: "big.step",
+      size: 10,
+      sha256: await sha256(file),
+    });
+    expect(seen.puts.sort()).toEqual([1, 2, 3]);
+    expect(seen.completed).toBe(true);
+    expect(progress.at(-1)).toBe(10);
+  });
+
+  it("signs the parts again when the store refuses an expired link", async () => {
+    const seen = transferServer({ failFirstPut: 1 });
+    await uploadFile({ doctype: "ToDo", name: "T-1" }, new File(["0123456789"], "big.step"));
+    expect(seen.signed.length).toBeGreaterThan(1);
+    expect(seen.puts.sort()).toEqual([1, 2, 3]);
+  });
+
+  it("resumes with the parts the store does not have yet", async () => {
+    const seen = transferServer();
+    await resumeUpload("t".repeat(32), new File(["0123456789"], "big.step"), 4);
+    expect(seen.puts).toEqual([3]);
+    expect(seen.completed).toBe(true);
+  });
+});
+
+describe("waitForFile (BE-FILE-008)", () => {
+  it("reads the state until the file is checked", async () => {
+    const states = [ref(), ref({ scan_status: "clean" })];
+    server.use(
+      http.get(`${API}.file_status`, () => HttpResponse.json({ message: states.shift() })),
+    );
+    const result = await waitForFile("f-1");
+    expect(result.scan_status).toBe("clean");
+    expect(isReady(result)).toBe(true);
+    expect(isReady(ref({ scan_status: "infected" }))).toBe(false);
+  });
+});

@@ -35,6 +35,8 @@
 #   provision.sh claude VENDORED CUSTOM CORE   install Claude Code + configs
 #   provision.sh git-hooks                 portable git hooks + hook environments
 #                                          (this repo, platform/, custom apps)
+#   provision.sh playwright CORE           the Chromium the core app's end-to-end
+#                                          tests run (~/.cache/ms-playwright)
 #   provision.sh finalize                  clear caches
 #
 # Output lines starting with "::warn::" are shown as warnings by the host.
@@ -600,6 +602,18 @@ git-hooks)
   exit "$rc"
   ;;
 
+playwright)
+  # The browser version follows the @playwright/test version the core app's
+  # frontend pins; install skips a browser already in ~/.cache/ms-playwright.
+  # Its system libraries come with the frappe/bench image.
+  core="$1"; in_bench
+  [[ -n "$core" ]] || die "no core app (CORE_APP)"
+  fe="apps/$core/frontend"
+  [[ -x "$fe/node_modules/.bin/playwright" ]] \
+    || die "$fe has no Playwright: the app's frontend dependencies are not installed"
+  (cd "$fe" && yarn playwright install chromium)
+  ;;
+
 finalize)
   in_bench
   for d in sites/*/; do
@@ -609,5 +623,5 @@ finalize)
   ;;
 
 *)
-  sed -n '2,41p' "$0"; exit 2 ;;
+  sed -n '2,43p' "$0"; exit 2 ;;
 esac

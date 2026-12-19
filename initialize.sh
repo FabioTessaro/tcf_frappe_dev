@@ -456,6 +456,12 @@ if [[ "$WITH_CLAUDE" == 1 ]]; then
     || ui_error "Claude Code installation failed (see the log)."
 fi
 
+# The core app's end-to-end tests (just test-e2e) need Playwright's Chromium.
+if [[ -n "${ENV[CORE_APP]:-}" && -d "$REPO_ROOT/frappe-bench/apps/${ENV[CORE_APP]}/frontend" ]]; then
+  pstep --optional "Playwright's Chromium for end-to-end tests" -- playwright "${ENV[CORE_APP]}" \
+    || ui_error "Chromium not installed (see the log): run yarn playwright install chromium in apps/${ENV[CORE_APP]}/frontend."
+fi
+
 workspace_render && ui_ok ".vscode/dev.code-workspace $RENDER_STATUS"
 render "$TEMPLATE_DIR/vscode/settings.json.template" "$VSCODE_DIR/settings.json" --backup-dir "$BACKUP_DIR" -- \
   && ui_ok ".vscode/settings.json $RENDER_STATUS"

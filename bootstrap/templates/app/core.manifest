@@ -31,9 +31,9 @@ adapt justfile common/justfile.template 737dd747e808
 adapt pyproject.toml common/pyproject.toml.template 49308b81404b
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
-adapt contracts.json core/contracts.json.template 5243e0b5a21b
+adapt contracts.json core/contracts.json.template 311495715daa
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template 3eb801cd3c72
+adapt docs/conformance.md common/docs/conformance.md.template 2fc7ad625e29
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
 adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
@@ -45,10 +45,10 @@ skip docs/adr/0006-set-password-links.md
 
 # --- Backend: the app package ------------------------------------------------
 adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
-adapt __APP__/hooks.py common/__APP__/hooks.py.template 2e4b507a26e0
-adapt __APP__/modules.txt common/__APP__/modules.txt.template 98943a329db7
-adapt __APP__/patches.txt common/__APP__/patches.txt.template 8ba1ad8f89b2
-adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 0a333087acd3
+adapt __APP__/hooks.py common/__APP__/hooks.py.template 6f842f7f2b29
+adapt __APP__/modules.txt common/__APP__/modules.txt.template e8f4400af826
+adapt __APP__/patches.txt common/__APP__/patches.txt.template f849aafb2aa2
+adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 8992b537da00
 skip __APP__/locale/*.po
 copy __APP__/public/.gitkeep
 copy __APP__/interface/__init__.py
@@ -62,10 +62,12 @@ copy __APP__/sdk/api.py
 copy __APP__/sdk/apps.py
 copy __APP__/sdk/audit.py
 copy __APP__/sdk/boot.py
+copy __APP__/sdk/capabilities.py
 copy __APP__/sdk/contracts.py
 copy __APP__/sdk/errors.py
 copy __APP__/sdk/errors_export.py
 copy __APP__/sdk/logging.py
+copy __APP__/sdk/party.py
 copy __APP__/sdk/preferences.py
 copy __APP__/sdk/roles.py
 copy __APP__/sdk/schemas_export.py
@@ -74,9 +76,11 @@ copy __APP__/sdk/testing.py
 copy __APP__/sdk/test_api.py
 copy __APP__/sdk/test_apps.py
 copy __APP__/sdk/test_boot.py
+copy __APP__/sdk/test_capabilities.py
 copy __APP__/sdk/test_contracts.py
 copy __APP__/sdk/test_errors.py
 copy __APP__/sdk/test_logging.py
+copy __APP__/sdk/test_party.py
 copy __APP__/sdk/test_preferences.py
 copy __APP__/sdk/test_schemas_export.py
 copy __APP__/sdk/test_testing.py
@@ -92,7 +96,11 @@ copy __APP__/tests/contract/test_whitelist.py
 
 # Request hooks, core settings (ADR 0005 of the core app).
 copy __APP__/__APP___shared/__init__.py
+copy __APP__/__APP___shared/codes.py
 copy __APP__/__APP___shared/doctype/__init__.py
+copy __APP__/__APP___shared/doctype/capability_provider/__init__.py
+copy __APP__/__APP___shared/doctype/capability_provider/capability_provider.json
+copy __APP__/__APP___shared/doctype/capability_provider/capability_provider.py
 copy __APP__/__APP___shared/doctype/core_settings/__init__.py
 copy __APP__/__APP___shared/doctype/core_settings/core_settings.json
 copy __APP__/__APP___shared/doctype/core_settings/core_settings.py
@@ -123,6 +131,48 @@ copy __APP__/audit/patches/create_auditor_role.py
 copy __APP__/audit/service.py
 copy __APP__/audit/tests/__init__.py
 copy __APP__/audit/tests/test_service.py
+
+# The party model (guide 21), the classification scheme (guide 23) and
+# capabilities (guide 22): domain foundations every core app provides. Party
+# Types, Identifier Types and screening providers are data or other apps.
+copy __APP__/party/__init__.py
+copy __APP__/party/doctype/__init__.py
+copy __APP__/party/doctype/identifier_type/__init__.py
+copy __APP__/party/doctype/identifier_type/identifier_type.json
+copy __APP__/party/doctype/identifier_type/identifier_type.py
+copy __APP__/party/doctype/party/__init__.py
+copy __APP__/party/doctype/party/party.json
+copy __APP__/party/doctype/party/party.py
+copy __APP__/party/doctype/party_identifier/__init__.py
+copy __APP__/party/doctype/party_identifier/party_identifier.json
+copy __APP__/party/doctype/party_identifier/party_identifier.py
+copy __APP__/party/doctype/party_member/__init__.py
+copy __APP__/party/doctype/party_member/party_member.json
+copy __APP__/party/doctype/party_member/party_member.py
+copy __APP__/party/doctype/party_role/__init__.py
+copy __APP__/party/doctype/party_role/party_role.json
+copy __APP__/party/doctype/party_role/party_role.py
+copy __APP__/party/doctype/party_type/__init__.py
+copy __APP__/party/doctype/party_type/party_type.json
+copy __APP__/party/doctype/party_type/party_type.py
+copy __APP__/party/errors.py
+copy __APP__/party/events.py
+copy __APP__/party/patches/__init__.py
+copy __APP__/party/patches/create_party_manager_role.py
+copy __APP__/party/tests/__init__.py
+copy __APP__/party/tests/test_party.py
+copy __APP__/party/validation.py
+copy __APP__/classification/__init__.py
+copy __APP__/classification/constants.py
+copy __APP__/classification/doctype/__init__.py
+copy __APP__/classification/doctype/classification_level/__init__.py
+copy __APP__/classification/doctype/classification_level/classification_level.json
+copy __APP__/classification/doctype/classification_level/classification_level.py
+copy __APP__/classification/errors.py
+copy __APP__/classification/patches/__init__.py
+copy __APP__/classification/patches/install_recommended_levels.py
+copy __APP__/classification/tests/__init__.py
+copy __APP__/classification/tests/test_levels.py
 
 # The account: language and preferences of the signed-in user. The languages
 # themselves are the project's (English only in the template).
@@ -194,7 +244,7 @@ own core/frontend/src/assets/images/.gitkeep.template
 copy frontend/src/env.d.ts
 copy frontend/src/registry.d.ts
 copy frontend/src/app/main.ts
-adapt frontend/src/app/App.vue core/frontend/src/app/App.vue.template 9ecaf369df3d
+adapt frontend/src/app/App.vue core/frontend/src/app/App.vue.template fdd3a584839d
 copy frontend/src/app/providers/app-registry.ts
 copy frontend/src/app/providers/client.ts
 copy frontend/src/app/providers/client.test.ts
@@ -265,9 +315,9 @@ copy frontend/src/shared/frappe/session.ts
 copy frontend/src/shared/frappe/session.test.ts
 copy frontend/src/shared/frappe/types.ts
 # Generated from the framework's error codes only.
-adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template 30427796563c
-adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template d8dbf7d0ee0f
-adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 84e068827454
+adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template b49a9b5a2372
+adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 78fcb4ba6fbf
+adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 6b2f1ea26e71
 copy frontend/src/shared/i18n/apply-language.ts
 copy frontend/src/shared/i18n/apply-language.test.ts
 copy frontend/src/shared/i18n/index.ts
@@ -278,7 +328,7 @@ copy frontend/src/shared/i18n/merge-locales.test.ts
 copy frontend/src/shared/i18n/plural.ts
 copy frontend/src/shared/i18n/plural.test.ts
 copy frontend/src/shared/i18n/text-overrides.ts
-adapt frontend/src/shared/i18n/locales/en.json core/frontend/src/shared/i18n/locales/en.json.template ac6bdac8fcf7
+adapt frontend/src/shared/i18n/locales/en.json core/frontend/src/shared/i18n/locales/en.json.template d9e0ce201b36
 skip frontend/src/shared/i18n/locales/*.json
 copy frontend/src/shared/constants/.gitkeep
 adapt frontend/src/shared/constants/breakpoints.ts core/frontend/src/shared/constants/breakpoints.ts.template ac3aa1c3ebda

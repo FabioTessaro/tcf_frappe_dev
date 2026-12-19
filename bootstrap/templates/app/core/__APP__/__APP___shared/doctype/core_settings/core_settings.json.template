@@ -5,6 +5,10 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "portal_section",
+  "portal_name",
+  "capabilities_section",
+  "capability_providers",
   "rate_limits_section",
   "rate_limit_default",
   "rate_limit_write",
@@ -13,6 +17,30 @@
   "rate_limit_guest"
  ],
  "fields": [
+  {
+   "description": "Shown to everyone, signed in or not (DOM-SET-004, guide 32).",
+   "fieldname": "portal_section",
+   "fieldtype": "Section Break",
+   "label": "Portal"
+  },
+  {
+   "description": "The portal's name in the browser tab and the header. Empty: the portal's built-in name.",
+   "fieldname": "portal_name",
+   "fieldtype": "Data",
+   "label": "Portal name"
+  },
+  {
+   "description": "When several installed apps provide a capability, the one chosen here serves it (DOM-CAP-004).",
+   "fieldname": "capabilities_section",
+   "fieldtype": "Section Break",
+   "label": "Capability providers"
+  },
+  {
+   "fieldname": "capability_providers",
+   "fieldtype": "Table",
+   "label": "Capability providers",
+   "options": "Capability Provider"
+  },
   {
    "description": "Limits of the API rate tiers (SEC-RATE-002, guide 307).",
    "fieldname": "rate_limits_section",
@@ -62,7 +90,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-19 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "@@APP_MODULE@@ Shared",
  "name": "Core Settings",

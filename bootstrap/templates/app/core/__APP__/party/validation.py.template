@@ -1,0 +1,18 @@
+"""Checks shared by the party doctypes (guide 21)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from frappe.utils import getdate
+
+from @@APP@@.party.errors import PartyErrors
+
+
+def check_validity(rows: Iterable[Any]) -> None:
+    """Every row's end date is on or after its start date."""
+    for row in rows:
+        if row.get("valid_from") and row.get("valid_to"):
+            if getdate(row.valid_to) < getdate(row.valid_from):
+                raise PartyErrors.VALIDITY_INVALID()

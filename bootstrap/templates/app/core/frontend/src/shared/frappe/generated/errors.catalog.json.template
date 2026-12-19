@@ -1,5 +1,5 @@
 {
-  "//": "GENERATED \u2014 do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export",
+  "//": "GENERATED \u2014 do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export",
   "codes": {
     "core.account.language_unavailable": {
       "status": 422,
@@ -16,6 +16,18 @@
     "core.audit.immutable": {
       "status": 403,
       "message": "Audit events cannot be changed or deleted.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.classification.code_immutable": {
+      "status": 422,
+      "message": "A code cannot be changed once it is created.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.classification.code_invalid": {
+      "status": 422,
+      "message": "Use lowercase letters, digits and underscores, starting with a letter.",
       "params": {},
       "deprecated": false
     },
@@ -90,6 +102,71 @@
     "core.not_found": {
       "status": 404,
       "message": "This record does not exist or you cannot see it.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.code_immutable": {
+      "status": 422,
+      "message": "A code cannot be changed once it is created.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.code_invalid": {
+      "status": 422,
+      "message": "Use lowercase letters, digits and underscores, starting with a letter.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.identifier_invalid": {
+      "status": 422,
+      "message": "{value} is not a valid {identifier_type}.",
+      "params": {
+        "identifier_type": "string",
+        "value": "string"
+      },
+      "deprecated": false
+    },
+    "core.party.member_desk_access": {
+      "status": 422,
+      "message": "Members of a party cannot have Desk access.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.member_duplicate": {
+      "status": 409,
+      "message": "This user is already a member of this party.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.member_not_external": {
+      "status": 422,
+      "message": "Only website users can be members of a party.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.parent_cycle": {
+      "status": 422,
+      "message": "A party cannot be its own parent, directly or through others.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.pattern_invalid": {
+      "status": 422,
+      "message": "The validation pattern is not a valid regular expression.",
+      "params": {},
+      "deprecated": false
+    },
+    "core.party.type_inactive": {
+      "status": 422,
+      "message": "The party type {party_type} is not active.",
+      "params": {
+        "party_type": "string"
+      },
+      "deprecated": false
+    },
+    "core.party.validity_invalid": {
+      "status": 422,
+      "message": "The end date cannot be before the start date.",
       "params": {},
       "deprecated": false
     },

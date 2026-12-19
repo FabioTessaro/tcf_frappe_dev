@@ -11,7 +11,7 @@ function user(roles: string[] = []): SessionInfo {
   return { user: "u@example.com", full_name: "U", roles, user_type: "System User" };
 }
 
-function router(loggedIn?: boolean, roles: string[] = []) {
+function router(loggedIn?: boolean, roles: string[] = [], types?: string[]) {
   const r = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -37,7 +37,12 @@ function router(loggedIn?: boolean, roles: string[] = []) {
     ],
   });
   if (loggedIn === undefined) installGuards(r);
-  else installGuards(r, () => (loggedIn ? user(roles) : undefined));
+  else
+    installGuards(
+      r,
+      () => (loggedIn ? user(roles) : undefined),
+      () => types,
+    );
   return r;
 }
 
@@ -94,10 +99,18 @@ describe("roleGuard (FE-SHELL-002)", () => {
     await both.push("/payroll/audit");
     expect(both.currentRoute.value.name).toBe("payroll-audit");
   });
-  it("keeps party-type routes closed until the party model exists", async () => {
+  it("opens party-type routes to internal users by role alone (CT-REG-002)", async () => {
     const r = router(true, ["System Manager"]);
     await r.push("/suppliers");
-    expect(r.currentRoute.value.name).toBe("not-found");
+    expect(r.currentRoute.value.name).toBe("suppliers");
+  });
+  it("opens party-type routes to external users of a party of that type", async () => {
+    const supplier = router(true, [], ["customer", "supplier"]);
+    await supplier.push("/suppliers");
+    expect(supplier.currentRoute.value.name).toBe("suppliers");
+    const customer = router(true, [], ["customer"]);
+    await customer.push("/suppliers");
+    expect(customer.currentRoute.value.name).toBe("not-found");
   });
   it("leaves routes without roles to every logged-in user", () => {
     const to = { matched: [{ meta: {} }], path: "/hr", query: {}, hash: "" } as never;

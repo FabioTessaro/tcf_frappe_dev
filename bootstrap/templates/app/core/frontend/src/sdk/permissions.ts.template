@@ -8,3 +8,15 @@ export function hasAnyRole(
 ): boolean {
   return !required?.length || required.some((role) => userRoles.includes(role));
 }
+
+/**
+ * Whether an external user's parties have one of the REQUIRED Party Type
+ * codes (CT-REG-002). USER_TYPES is undefined for an internal user, whom
+ * party types don't limit.
+ */
+export function hasPartyType(
+  userTypes: readonly string[] | undefined,
+  required: readonly string[] | undefined,
+): boolean {
+  return userTypes === undefined || hasAnyRole(userTypes, required);
+}

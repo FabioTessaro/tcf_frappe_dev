@@ -1,0 +1,18 @@
+"""Identifier Type: a kind of external identifier, with an optional validation pattern."""
+
+import re
+
+from frappe.model.document import Document
+
+from @@APP@@.party.errors import PartyErrors
+from @@APP@@.@@APP@@_shared.codes import check_code
+
+
+class IdentifierType(Document):  # type: ignore[misc]  # Frappe is untyped
+    def validate(self) -> None:
+        check_code(self, PartyErrors.CODE_INVALID, PartyErrors.CODE_IMMUTABLE)
+        if self.validation_pattern:
+            try:
+                re.compile(self.validation_pattern)
+            except re.error as exc:
+                raise PartyErrors.PATTERN_INVALID() from exc

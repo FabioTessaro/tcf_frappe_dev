@@ -1,6 +1,6 @@
-// role-guard (guide 401): an app route opens only with one of its roles, and
-// not at all for party types until the party model exists; otherwise the
-// not-found view, at the same address (FE-SHELL-002).
+// role-guard (guide 401): an app route opens only with one of its roles and,
+// for an external user, a party of one of its party types (CT-REG-002);
+// otherwise the not-found view, at the same address (FE-SHELL-002).
 import { enableAutoUnmount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -58,12 +58,29 @@ describe("role-guard", () => {
     expect(router.currentRoute.value.fullPath).toBe("/hr?tab=1");
   });
 
-  it("keeps a party-type app closed even with the role", async () => {
+  it("opens a party-type app to an internal user by role", async () => {
     const { wrapper } = await mountPortal("/suppliers", {
       session: fakeSession(["Purchase User"]),
       manifests,
     });
-    expect(wrapper.get("h1").text()).toBe(launcher.@@APP@@.launcher.not_found.title);
+    expect(wrapper.get("h1").text()).toBe("suppliers home");
+  });
+
+  it("opens a party-type app to an external user only for a party of that type", async () => {
+    const session = { ...fakeSession(["Purchase User"]), user_type: "Website User" };
+    const supplier = await mountPortal("/suppliers", {
+      session,
+      parties: [{ party: "PTY-00001", types: ["supplier"] }],
+      manifests,
+    });
+    expect(supplier.wrapper.get("h1").text()).toBe("suppliers home");
+    supplier.wrapper.unmount();
+    const customer = await mountPortal("/suppliers", {
+      session,
+      parties: [{ party: "PTY-00002", types: ["customer"] }],
+      manifests,
+    });
+    expect(customer.wrapper.get("h1").text()).toBe(launcher.@@APP@@.launcher.not_found.title);
   });
 
   it("sends a guest to login first", async () => {

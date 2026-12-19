@@ -16,6 +16,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel @@BABEL_VERSION@@\n"
 
+#. Description of the 'User' (Link) field in DocType 'Party Member'
+#: @@APP@@/party/doctype/party_member/party_member.json:26
+msgid "A Website User (SEC-MOD-003)."
+msgstr ""
+
+#: @@APP@@/classification/errors.py:14 @@APP@@/party/errors.py:26
+msgid "A code cannot be changed once it is created."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json
+msgid "A kind of external identifier of a party (VAT, EORI, DUNS, …)."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/party_type/party_type.json
+msgid "A kind of party (supplier, customer, …): data, referenced in code by code only (DOM-PTY-002)."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:5
+msgid "A level of the data classification scheme (guide 23). Referenced in code by code only (DOM-CLS-006)."
+msgstr ""
+
+#: @@APP@@/party/errors.py:32
+msgid "A party cannot be its own parent, directly or through others."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/party_role/party_role.json:4
+msgid "A type a party has (DOM-PTY-003: a party may have several)."
+msgstr ""
+
+#. Option for the 'Status' (Select) field in DocType 'Party'
+#. Label of the is_active (Check) field in DocType 'Party Type'
+#: @@APP@@/party/doctype/party/party.json:46
+#: @@APP@@/party/doctype/party_type/party_type.json:42
+msgid "Active"
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:4
+msgid "An external identifier of a party."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/party/party.json
+msgid "Any counterpart: supplier, customer, partner, … (guide 21, DOM-PTY-001)."
+msgstr ""
+
 #. Name of a DocType
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:205
 msgid "Audit Event"
@@ -30,10 +80,32 @@ msgstr ""
 msgid "Audit events cannot be changed or deleted."
 msgstr ""
 
+#. Label of the audit_reads (Check) field in DocType 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:51
+msgid "Audit reads"
+msgstr ""
+
 #. Name of a role
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:218
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:51
 msgid "Auditor"
+msgstr ""
+
+#. Label of the capability (Data) field in DocType 'Capability Provider'
+#: @@APP@@/@@APP@@_shared/doctype/capability_provider/capability_provider.json:16
+msgid "Capability"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/capability_provider/capability_provider.json:33
+msgid "Capability Provider"
+msgstr ""
+
+#. Label of the capabilities_section (Section Break) field in DocType 'Core
+#. Settings'
+#. Label of the capability_providers (Table) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:36
+msgid "Capability providers"
 msgstr ""
 
 #. Label of the category (Select) field in DocType 'Audit Event'
@@ -51,12 +123,41 @@ msgstr ""
 msgid "Channel"
 msgstr ""
 
+#. Label of the screening_checked_on (Datetime) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:116
+msgid "Checked on"
+msgstr ""
+
 #: @@APP@@/sdk/errors.py:222
 msgid "Choose one of the options."
 msgstr ""
 
+#. Label of the classification (Link) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:68
+msgid "Classification"
+msgstr ""
+
 #. Name of a DocType
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:68
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:72
+msgid "Classification Level"
+msgstr ""
+
+#. Option for the 'Screening status' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:103
+msgid "Clear"
+msgstr ""
+
+#. Label of the code (Data) field in DocType 'Classification Level'
+#. Label of the code (Data) field in DocType 'Identifier Type'
+#. Label of the code (Data) field in DocType 'Party Type'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:21
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:17
+#: @@APP@@/party/doctype/party_type/party_type.json:18
+msgid "Code"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:96
 msgid "Core Settings"
 msgstr ""
 
@@ -66,8 +167,17 @@ msgid "Data"
 msgstr ""
 
 #. Label of the rate_limit_default (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:27
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:55
 msgid "Default (per user)"
+msgstr ""
+
+#. Name of a role
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:85
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:64
+#: @@APP@@/party/doctype/party/party.json:152
+#: @@APP@@/party/doctype/party_member/party_member.json:92
+#: @@APP@@/party/doctype/party_type/party_type.json:73
+msgid "Desk User"
 msgstr ""
 
 #. Label of the ref_name (Dynamic Link) field in DocType 'Audit Event'
@@ -90,18 +200,29 @@ msgid "Event"
 msgstr ""
 
 #. Label of the rate_limit_expensive (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:49
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:77
 msgid "Expensive (per user)"
 msgstr ""
 
 #. Description of the 'Expensive (per user)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:46
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:74
 msgid "Exports, reports, bulk actions."
 msgstr ""
 
+#. Option for the 'Screening status' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:103
+msgid "Flagged"
+msgstr ""
+
+#. Description of the 'Role in the party' (Data) field in DocType 'Party
+#. Member'
+#: @@APP@@/party/doctype/party_member/party_member.json:41
+msgid "For example: purchasing contact."
+msgstr ""
+
 #. Label of the rate_limit_guest (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:58
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:86
 msgid "Guest (per IP address)"
 msgstr ""
 
@@ -120,14 +241,60 @@ msgstr ""
 msgid "Head of one hash chain of Audit Events (SEC-AUD-004)."
 msgstr ""
 
+#. Description of the 'Rank' (Int) field in DocType 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:42
+msgid "Higher is more sensitive."
+msgstr ""
+
 #. Label of the ip (Data) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:148
 msgid "IP address"
 msgstr ""
 
+#. Name of a DocType
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:42
+msgid "Identifier Type"
+msgstr ""
+
+#. Label of the identifier_type (Link) field in DocType 'Party Identifier'
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:19
+msgid "Identifier type"
+msgstr ""
+
+#. Label of the identifiers_section (Section Break) field in DocType 'Party'
+#. Label of the identifiers (Table) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:86
+msgid "Identifiers"
+msgstr ""
+
 #. Label of the impersonated_by (Link) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:80
 msgid "Impersonated by"
+msgstr ""
+
+#. Option for the 'Status' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:46
+msgid "Inactive"
+msgstr ""
+
+#. Description of the 'Restricted search' (Check) field in DocType
+#. 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:65
+msgid "Indexed only in restricted search collections (BE-SRCH-100)."
+msgstr ""
+
+#. Label of the kind (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:39
+msgid "Kind"
+msgstr ""
+
+#. Label of the label (Data) field in DocType 'Classification Level'
+#. Label of the label (Data) field in DocType 'Identifier Type'
+#. Label of the label (Data) field in DocType 'Party Type'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:31
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:27
+#: @@APP@@/party/doctype/party_type/party_type.json:28
+msgid "Label"
 msgstr ""
 
 #. Label of the last_hash (Data) field in DocType 'Audit Stream'
@@ -142,19 +309,124 @@ msgstr ""
 
 #. Description of the 'Rate limits (requests per minute)' (Section Break) field
 #. in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:17
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:45
 msgid "Limits of the API rate tiers (SEC-RATE-002, guide 307)."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/party/doctype/party_member/party_member.json:5
+msgid "Links a user to the party they act for: the basis of party scoping (DOM-PTY-006)."
+msgstr ""
+
+#. Label of the screening_list_version (Data) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:122
+msgid "List version"
 msgstr ""
 
 #. Description of the 'Guest (per IP address)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:55
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:83
 msgid "Login and password reset."
 msgstr ""
 
+#. Description of the 'Code' (Data) field in DocType 'Classification Level'
+#. Description of the 'Code' (Data) field in DocType 'Identifier Type'
+#. Description of the 'Code' (Data) field in DocType 'Party Type'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:26
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:22
+#: @@APP@@/party/doctype/party_type/party_type.json:23
+msgid "Lowercase letters, digits and underscores, starting with a letter. Cannot be changed later."
+msgstr ""
+
+#: @@APP@@/party/errors.py:41
+msgid "Members of a party cannot have Desk access."
+msgstr ""
+
+#. Label of the party_name (Data) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:29
+msgid "Name"
+msgstr ""
+
+#. Option for the 'Screening status' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:103
+msgid "Not screened"
+msgstr ""
+
+#: @@APP@@/party/errors.py:39
+msgid "Only website users can be members of a party."
+msgstr ""
+
+#. Description of the 'Validation pattern' (Data) field in DocType 'Identifier
+#. Type'
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:35
+msgid "Optional regular expression every value must match in full."
+msgstr ""
+
+#. Option for the 'Kind' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:37
+msgid "Organisation"
+msgstr ""
+
+#. Label of the parent_party (Link) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:61
+msgid "Parent party"
+msgstr ""
+
 #. Label of the party (Data) field in DocType 'Audit Event'
+#. Name of a DocType
+#. Label of the party (Link) field in DocType 'Party Member'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:87
+#: @@APP@@/party/doctype/party/party.json:130
+#: @@APP@@/party/doctype/party_member/party_member.json:32
 msgid "Party"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:48
+msgid "Party Identifier"
+msgstr ""
+
+#. Name of a role
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:55
+#: @@APP@@/party/doctype/party/party.json:143
+#: @@APP@@/party/doctype/party_member/party_member.json:83
+#: @@APP@@/party/doctype/party_type/party_type.json:64
+msgid "Party Manager"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/party/doctype/party_member/party_member.json:70
+msgid "Party Member"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/party/doctype/party_role/party_role.json:40
+msgid "Party Role"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/party/doctype/party_type/party_type.json:51
+msgid "Party Type"
+msgstr ""
+
+#. Label of the party_type (Link) field in DocType 'Party Role'
+#: @@APP@@/party/doctype/party_role/party_role.json:18
+msgid "Party type"
+msgstr ""
+
+#. Option for the 'Kind' (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:37
+msgid "Person"
+msgstr ""
+
+#. Label of the portal_section (Section Break) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:24
+msgid "Portal"
+msgstr ""
+
+#. Label of the portal_name (Data) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:30
+msgid "Portal name"
 msgstr ""
 
 #. Label of the prev_hash (Data) field in DocType 'Audit Event'
@@ -162,15 +434,35 @@ msgstr ""
 msgid "Previous hash"
 msgstr ""
 
+#. Label of the is_primary (Check) field in DocType 'Party Member'
+#: @@APP@@/party/doctype/party_member/party_member.json:50
+msgid "Primary party of the user"
+msgstr ""
+
+#. Label of the profile_doctype (Link) field in DocType 'Party Type'
+#: @@APP@@/party/doctype/party_type/party_type.json:36
+msgid "Profile doctype"
+msgstr ""
+
+#. Label of the app (Data) field in DocType 'Capability Provider'
+#: @@APP@@/@@APP@@_shared/doctype/capability_provider/capability_provider.json:23
+msgid "Provider app"
+msgstr ""
+
+#. Label of the rank (Int) field in DocType 'Classification Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:38
+msgid "Rank"
+msgstr ""
+
 #. Label of the rate_limits_section (Section Break) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:20
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:48
 msgid "Rate limits (requests per minute)"
 msgstr ""
 
 #. Description of the 'Default (per user)' (Int) field in DocType 'Core
 #. Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:24
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:52
 msgid "Reads."
 msgstr ""
 
@@ -189,14 +481,51 @@ msgstr ""
 msgid "Request"
 msgstr ""
 
+#. Label of the requires_authorisation (Check) field in DocType 'Classification
+#. Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:57
+msgid "Requires authorisation"
+msgstr ""
+
+#. Label of the restricted_search (Check) field in DocType 'Classification
+#. Level'
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:63
+msgid "Restricted search"
+msgstr ""
+
+#. Label of the member_role (Data) field in DocType 'Party Member'
+#: @@APP@@/party/doctype/party_member/party_member.json:40
+msgid "Role in the party"
+msgstr ""
+
+#. Label of the screening_section (Section Break) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:97
+msgid "Screening"
+msgstr ""
+
+#. Label of the screening_status (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:105
+msgid "Screening status"
+msgstr ""
+
 #. Label of the seq (Int) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:181
 msgid "Sequence number"
 msgstr ""
 
+#. Description of the 'Screening' (Section Break) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:98
+msgid "Set by the party_screening capability (DOM-PTY-010)."
+msgstr ""
+
 #. Description of a DocType
 #: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:4
 msgid "Settings of the core app, changed by administrators at runtime (DOM-SET-001)."
+msgstr ""
+
+#. Description of the 'Portal' (Section Break) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:21
+msgid "Shown to everyone, signed in or not (DOM-SET-004, guide 32)."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:194
@@ -211,6 +540,11 @@ msgstr ""
 msgid "Something went wrong. Try again later."
 msgstr ""
 
+#. Label of the status (Select) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:48
+msgid "Status"
+msgstr ""
+
 #. Label of the stream (Link) field in DocType 'Audit Event'
 #. Label of the stream (Data) field in DocType 'Audit Stream'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:173
@@ -221,13 +555,51 @@ msgstr ""
 #. Name of a role
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:212
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:47
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:74
+#: @@APP@@/classification/doctype/classification_level/classification_level.json:76
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:46
+#: @@APP@@/party/doctype/party/party.json:134
+#: @@APP@@/party/doctype/party_member/party_member.json:74
+#: @@APP@@/party/doctype/party_type/party_type.json:55
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:102
 msgid "System Manager"
 msgstr ""
 
 #. Description of a DocType
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:5
 msgid "Tamper-evident record of what happened (guide 302). Never changed or deleted (SEC-AUD-007)."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/@@APP@@_shared/doctype/capability_provider/capability_provider.json:4
+msgid "The app chosen to provide a capability when several do (DOM-CAP-004)."
+msgstr ""
+
+#. Description of the 'Profile doctype' (Link) field in DocType 'Party Type'
+#: @@APP@@/party/doctype/party_type/party_type.json:37
+msgid "The app's doctype holding the data of this type, linked 1:1 to Party (DOM-PTY-005)."
+msgstr ""
+
+#: @@APP@@/party/errors.py:30
+msgid "The end date cannot be before the start date."
+msgstr ""
+
+#. Description of the 'Parent party' (Link) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:62
+msgid "The group or parent organisation."
+msgstr ""
+
+#: @@APP@@/party/errors.py:37
+#, python-brace-format
+msgid "The party type {party_type} is not active."
+msgstr ""
+
+#. Description of the 'Portal name' (Data) field in DocType 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:27
+msgid "The portal's name in the browser tab and the header. Empty: the portal's built-in name."
+msgstr ""
+
+#: @@APP@@/party/errors.py:28
+msgid "The validation pattern is not a valid regular expression."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:217
@@ -240,6 +612,10 @@ msgstr ""
 
 #: @@APP@@/sdk/errors.py:190
 msgid "This record does not exist or you cannot see it."
+msgstr ""
+
+#: @@APP@@/party/errors.py:40
+msgid "This user is already a member of this party."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:215 @@APP@@/sdk/errors.py:223
@@ -259,6 +635,12 @@ msgstr ""
 #. Label of the trace_id (Data) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:160
 msgid "Trace id"
+msgstr ""
+
+#. Label of the roles_section (Section Break) field in DocType 'Party'
+#. Label of the roles (Table) field in DocType 'Party'
+#: @@APP@@/party/doctype/party/party.json:75
+msgid "Types"
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:220
@@ -281,8 +663,14 @@ msgstr ""
 msgid "Use at most {limit} characters."
 msgstr ""
 
+#: @@APP@@/classification/errors.py:12 @@APP@@/party/errors.py:24
+msgid "Use lowercase letters, digits and underscores, starting with a letter."
+msgstr ""
+
 #. Label of the user (Link) field in DocType 'Audit Event'
+#. Label of the user (Link) field in DocType 'Party Member'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:73
+#: @@APP@@/party/doctype/party_member/party_member.json:22
 msgid "User"
 msgstr ""
 
@@ -291,13 +679,47 @@ msgstr ""
 msgid "User agent"
 msgstr ""
 
+#. Label of the valid_from (Date) field in DocType 'Party Identifier'
+#. Label of the valid_from (Date) field in DocType 'Party Member'
+#. Label of the valid_from (Date) field in DocType 'Party Role'
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:33
+#: @@APP@@/party/doctype/party_member/party_member.json:56
+#: @@APP@@/party/doctype/party_role/party_role.json:25
+msgid "Valid from"
+msgstr ""
+
+#. Label of the valid_to (Date) field in DocType 'Party Identifier'
+#. Label of the valid_to (Date) field in DocType 'Party Member'
+#. Label of the valid_to (Date) field in DocType 'Party Role'
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:39
+#: @@APP@@/party/doctype/party_member/party_member.json:62
+#: @@APP@@/party/doctype/party_role/party_role.json:31
+msgid "Valid to"
+msgstr ""
+
+#. Label of the validation_pattern (Data) field in DocType 'Identifier Type'
+#: @@APP@@/party/doctype/identifier_type/identifier_type.json:34
+msgid "Validation pattern"
+msgstr ""
+
+#. Label of the value (Data) field in DocType 'Party Identifier'
+#: @@APP@@/party/doctype/party_identifier/party_identifier.json:26
+msgid "Value"
+msgstr ""
+
+#. Description of the 'Capability providers' (Section Break) field in DocType
+#. 'Core Settings'
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:33
+msgid "When several installed apps provide a capability, the one chosen here serves it (DOM-CAP-004)."
+msgstr ""
+
 #. Label of the rate_limit_write (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:36
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:64
 msgid "Write (per user)"
 msgstr ""
 
 #. Description of the 'Write (per user)' (Int) field in DocType 'Core Settings'
-#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:33
+#: @@APP@@/@@APP@@_shared/doctype/core_settings/core_settings.json:61
 msgid "Writes."
 msgstr ""
 
@@ -365,4 +787,9 @@ msgstr ""
 #. Option for the 'Channel' (Select) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:95
 msgid "system"
+msgstr ""
+
+#: @@APP@@/party/errors.py:35
+#, python-brace-format
+msgid "{value} is not a valid {identifier_type}."
 msgstr ""

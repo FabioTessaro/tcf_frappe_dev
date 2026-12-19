@@ -1,4 +1,4 @@
-// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
+// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
 
 import type { Messages } from "@shared/i18n";
 
@@ -16,6 +16,11 @@ export const errorMessages: Record<string, Messages> = {
         audit: {
           immutable: "Audit events cannot be changed or deleted.",
         },
+        classification: {
+          code_immutable: "A code cannot be changed once it is created.",
+          code_invalid:
+            "Use lowercase letters, digits and underscores, starting with a letter.",
+        },
         conflict: "Someone else changed this record. Reload it and try again.",
         field: {
           _generic: "This value is not valid.",
@@ -30,6 +35,21 @@ export const errorMessages: Record<string, Messages> = {
         forbidden: "You are not allowed to do this.",
         internal: "Something went wrong. Try again later.",
         not_found: "This record does not exist or you cannot see it.",
+        party: {
+          code_immutable: "A code cannot be changed once it is created.",
+          code_invalid:
+            "Use lowercase letters, digits and underscores, starting with a letter.",
+          identifier_invalid: "{value} is not a valid {identifier_type}.",
+          member_desk_access: "Members of a party cannot have Desk access.",
+          member_duplicate: "This user is already a member of this party.",
+          member_not_external: "Only website users can be members of a party.",
+          parent_cycle:
+            "A party cannot be its own parent, directly or through others.",
+          pattern_invalid:
+            "The validation pattern is not a valid regular expression.",
+          type_inactive: "The party type {party_type} is not active.",
+          validity_invalid: "The end date cannot be before the start date.",
+        },
         rate_limited: "Too many requests. Try again in {retry_after} seconds.",
         session_expired: "Your session has expired. Sign in again.",
         validation_failed: "Some values are not valid.",

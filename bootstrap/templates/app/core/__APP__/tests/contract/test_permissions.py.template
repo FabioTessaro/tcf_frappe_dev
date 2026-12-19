@@ -1,11 +1,10 @@
 """Contract test `permissions` (guide 403, guide 300): every doctype of the platform's apps
 defines its role permissions, and none is open to everyone."""
 
-import unittest
-
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from @@APP@@.sdk.party import PARTY
 from @@APP@@.tests.contract.apps import platform_apps
 
 # Roles every user, or every visitor, holds (SEC-MOD-001). No doctype is deliberately public
@@ -34,6 +33,20 @@ class TestPermissions(IntegrationTestCase):  # type: ignore[misc]  # Frappe is u
                 self.assertTrue(roles, f"{doctype} defines no role permissions")
                 self.assertEqual(roles & OPEN_ROLES, set(), f"{doctype} is open to everyone")
 
-    @unittest.skip("the party model does not exist yet (docs/conformance.md, SEC-MOD-002)")
     def test_sec_mod_002_party_scoped_doctypes_declare_their_party_field(self) -> None:
-        pass
+        # Each app's `party_scoped_doctypes` names a doctype, the field that links it to Party,
+        # and the query conditions that apply the scope (sdk.party.scope_conditions).
+        for app in platform_apps():
+            declared = frappe.get_hooks("party_scoped_doctypes", app_name=app) or {}
+            self.assertIsInstance(declared, dict, f"{app}: party_scoped_doctypes is not a dict")
+            for doctype, fields in declared.items():
+                with self.subTest(app=app, doctype=doctype):
+                    self.assertTrue(frappe.db.exists("DocType", doctype), f"no doctype {doctype}")
+                    field = fields[-1] if isinstance(fields, list) else fields
+                    df = frappe.get_meta(doctype).get_field(field)
+                    self.assertIsNotNone(df, f"{doctype} has no field {field}")
+                    self.assertEqual((df.fieldtype, df.options), ("Link", PARTY))
+                    self.assertTrue(
+                        frappe.get_hooks("permission_query_conditions").get(doctype),
+                        f"{doctype} has no permission_query_conditions applying the scope",
+                    )

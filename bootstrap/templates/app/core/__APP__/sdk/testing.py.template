@@ -12,6 +12,7 @@ from typing import Any
 
 import frappe
 
+from @@APP@@.sdk import capabilities
 from @@APP@@.sdk.logging import AppLogger, JsonFormatter
 
 
@@ -97,3 +98,54 @@ def captured_log(name: str) -> Iterator[list[dict[str, Any]]]:
         yield lines
     finally:
         logger.removeHandler(handler)
+
+
+@contextmanager
+def fake_provider(capability_: capabilities.Capability, provider: Any) -> Iterator[Any]:
+    """Serve CAPABILITY_ with PROVIDER inside the block (DOM-CAP-006): consumers are tested
+    against the fallback and against a fake provider."""
+    if not isinstance(provider, capability_.protocol):
+        raise TypeError(f"{provider!r} does not implement {capability_.name}")
+    capabilities._FAKES[capability_.name] = provider
+    try:
+        yield provider
+    finally:
+        capabilities._FAKES.pop(capability_.name, None)
+
+
+def make_party_type(code: str, *, label: str | None = None, active: bool = True) -> str:
+    """Create (or return) the Party Type CODE (guide 21)."""
+    if not frappe.db.exists("Party Type", code):
+        doc = frappe.get_doc(
+            {"doctype": "Party Type", "code": code, "label": label or code, "is_active": active}
+        )
+        # perm-bypass: test fixtures are created as the system.
+        doc.insert(ignore_permissions=True)
+    return code
+
+
+def make_party(
+    party_name: str, *, types: Iterable[str] = (), status: str = "Active", **fields: Any
+) -> str:
+    """Create a Party named PARTY_NAME holding TYPES (created when missing); return its name."""
+    doc = frappe.get_doc(
+        {
+            "doctype": "Party",
+            "party_name": party_name,
+            "status": status,
+            "roles": [{"party_type": make_party_type(code)} for code in types],
+            **fields,
+        }
+    )
+    # perm-bypass: test fixtures are created as the system.
+    doc.insert(ignore_permissions=True)
+    return str(doc.name)
+
+
+def make_member(user: str, party: str, **fields: Any) -> str:
+    """Make USER (a Website User, created when missing) a member of PARTY; return the member."""
+    make_user(user, website_user=True)
+    doc = frappe.get_doc({"doctype": "Party Member", "user": user, "party": party, **fields})
+    # perm-bypass: test fixtures are created as the system.
+    doc.insert(ignore_permissions=True)
+    return str(doc.name)

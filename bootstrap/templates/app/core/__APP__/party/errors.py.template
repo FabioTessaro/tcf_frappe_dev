@@ -1,0 +1,41 @@
+"""Error codes of the party model (guide 30)."""
+
+from frappe.utils.translations import N_
+from pydantic import BaseModel, ConfigDict
+
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class IdentifierValue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: str
+    identifier_type: str
+
+
+class PartyTypeRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    party_type: str
+
+
+class PartyErrors(ErrorCatalog):
+    namespace = "core.party"
+
+    CODE_INVALID = ErrorCode(
+        422, N_("Use lowercase letters, digits and underscores, starting with a letter.")
+    )
+    CODE_IMMUTABLE = ErrorCode(422, N_("A code cannot be changed once it is created."))
+    PATTERN_INVALID = ErrorCode(
+        422, N_("The validation pattern is not a valid regular expression.")
+    )
+    VALIDITY_INVALID = ErrorCode(422, N_("The end date cannot be before the start date."))
+    PARENT_CYCLE = ErrorCode(
+        422, N_("A party cannot be its own parent, directly or through others.")
+    )
+    IDENTIFIER_INVALID = ErrorCode(
+        422, N_("{value} is not a valid {identifier_type}."), IdentifierValue
+    )
+    TYPE_INACTIVE = ErrorCode(422, N_("The party type {party_type} is not active."), PartyTypeRef)
+    # SEC-MOD-003: external users are Website Users, never given Desk access.
+    MEMBER_NOT_EXTERNAL = ErrorCode(422, N_("Only website users can be members of a party."))
+    MEMBER_DUPLICATE = ErrorCode(409, N_("This user is already a member of this party."))
+    MEMBER_DESK_ACCESS = ErrorCode(422, N_("Members of a party cannot have Desk access."))

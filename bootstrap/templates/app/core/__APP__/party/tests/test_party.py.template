@@ -1,0 +1,155 @@
+"""The party doctypes: their checks and their audit (guide 21, SEC-AUD-001, 002, SEC-MOD-003)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, today
+
+from @@APP@@.party.errors import PartyErrors
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.roles import PARTY_MANAGER
+from @@APP@@.sdk.testing import make_member, make_party, make_party_type, make_user
+
+
+def audit_events(doctype: str, name: str) -> list[tuple[str, str]]:
+    rows = frappe.get_all(
+        "Audit Event",
+        filters={"ref_doctype": doctype, "ref_name": name},
+        fields=["event", "category"],
+        order_by="seq asc",
+    )
+    return [(r.event, r.category) for r in rows]
+
+
+class TestCatalogues(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def assertCode(self, code: object, run: object) -> None:  # noqa: N802 — unittest style
+        with self.assertRaises(AppError) as caught:
+            run()  # type: ignore[operator]
+        self.assertEqual(caught.exception.code, code)
+
+    def test_dom_pty_002_codes_follow_the_pattern(self) -> None:
+        doc = frappe.get_doc({"doctype": "Party Type", "code": "Supplier", "label": "Supplier"})
+        self.assertCode(PartyErrors.CODE_INVALID, doc.insert)
+
+    def test_dom_pty_007_codes_never_change(self) -> None:
+        make_party_type("t_fixed")
+        doc = frappe.get_doc("Party Type", "t_fixed")
+        doc.code = "t_moved"
+        self.assertCode(PartyErrors.CODE_IMMUTABLE, doc.save)
+
+    def test_identifier_values_match_their_types_pattern(self) -> None:
+        if not frappe.db.exists("Identifier Type", "t_vat"):
+            frappe.get_doc(
+                {
+                    "doctype": "Identifier Type",
+                    "code": "t_vat",
+                    "label": "VAT",
+                    "validation_pattern": r"[A-Z]{2}\d{8,12}",
+                }
+            ).insert()
+        good = [{"identifier_type": "t_vat", "value": "IT12345678901"}]
+        make_party("Valid Identifier", identifiers=good)
+        bad = [{"identifier_type": "t_vat", "value": "12345"}]
+        self.assertCode(
+            PartyErrors.IDENTIFIER_INVALID,
+            lambda: make_party("Invalid Identifier", identifiers=bad),
+        )
+
+    def test_an_identifier_pattern_must_be_a_regular_expression(self) -> None:
+        doc = frappe.get_doc(
+            {
+                "doctype": "Identifier Type",
+                "code": "t_broken",
+                "label": "B",
+                "validation_pattern": "(",
+            }
+        )
+        self.assertCode(PartyErrors.PATTERN_INVALID, doc.insert)
+
+
+class TestParty(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def assertCode(self, code: object, run: object) -> None:  # noqa: N802 — unittest style
+        with self.assertRaises(AppError) as caught:
+            run()  # type: ignore[operator]
+        self.assertEqual(caught.exception.code, code)
+
+    def test_dom_cls_001_a_party_is_internal_by_default(self) -> None:
+        name = make_party("Classified")
+        self.assertEqual(frappe.db.get_value("Party", name, "classification"), "internal")
+        self.assertEqual(frappe.db.get_value("Party", name, "screening_status"), "Not screened")
+
+    def test_a_new_role_needs_an_active_type(self) -> None:
+        make_party_type("t_closed", active=False)
+        self.assertCode(PartyErrors.TYPE_INACTIVE, lambda: make_party("Closed", types=["t_closed"]))
+
+    def test_validity_ends_after_it_starts(self) -> None:
+        make_party_type("t_dated")
+        roles = [
+            {"party_type": "t_dated", "valid_from": today(), "valid_to": add_days(today(), -1)}
+        ]
+        self.assertCode(PartyErrors.VALIDITY_INVALID, lambda: make_party("Dated", roles=roles))
+
+    def test_a_party_is_never_its_own_ancestor(self) -> None:
+        group = make_party("Group")
+        child = make_party("Subsidiary", parent_party=group)
+        doc = frappe.get_doc("Party", group)
+        doc.parent_party = child
+        self.assertCode(PartyErrors.PARENT_CYCLE, doc.save)
+
+    def test_sec_aud_002_party_changes_are_data_events(self) -> None:
+        name = make_party("Audited Party")
+        doc = frappe.get_doc("Party", name)
+        doc.status = "Inactive"
+        doc.save()
+        self.assertEqual(audit_events("Party", name), [("created", "data"), ("changed", "data")])
+
+    def test_the_party_manager_role_manages_parties(self) -> None:
+        self.assertTrue(frappe.db.exists("Role", PARTY_MANAGER))
+        manager = make_user("party.manager@example.com", roles=[PARTY_MANAGER])
+        reader = make_user("party.reader@example.com")
+        with self.set_user(manager):
+            self.assertTrue(frappe.has_permission("Party", "create"))
+            self.assertTrue(frappe.has_permission("Party Member", "write"))
+        with self.set_user(reader):
+            self.assertTrue(frappe.has_permission("Party", "read"))
+            self.assertFalse(frappe.has_permission("Party", "create"))
+
+
+class TestPartyMember(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def assertCode(self, code: object, run: object) -> None:  # noqa: N802 — unittest style
+        with self.assertRaises(AppError) as caught:
+            run()  # type: ignore[operator]
+        self.assertEqual(caught.exception.code, code)
+
+    def test_sec_mod_003_members_are_website_users(self) -> None:
+        party = make_party("Staffed")
+        employee = make_user("employee.member@example.com")
+        doc = frappe.get_doc({"doctype": "Party Member", "user": employee, "party": party})
+        self.assertCode(PartyErrors.MEMBER_NOT_EXTERNAL, doc.insert)
+
+    def test_sec_mod_003_a_member_never_gets_desk_access(self) -> None:
+        party = make_party("Guarded")
+        make_member("guarded.member@example.com", party)
+        user = frappe.get_doc("User", "guarded.member@example.com")
+        # A desk role makes Frappe turn the user into a System User.
+        self.assertCode(PartyErrors.MEMBER_DESK_ACCESS, lambda: user.add_roles("Desk User"))
+
+    def test_a_user_is_a_member_of_a_party_once(self) -> None:
+        party = make_party("Once")
+        make_member("once.member@example.com", party)
+        self.assertCode(
+            PartyErrors.MEMBER_DUPLICATE, lambda: make_member("once.member@example.com", party)
+        )
+
+    def test_one_primary_party_per_user(self) -> None:
+        first = make_member("primary.member@example.com", make_party("First"), is_primary=1)
+        second = make_member("primary.member@example.com", make_party("Second"), is_primary=1)
+        self.assertEqual(frappe.db.get_value("Party Member", first, "is_primary"), 0)
+        self.assertEqual(frappe.db.get_value("Party Member", second, "is_primary"), 1)
+
+    def test_sec_aud_001_membership_changes_are_configuration_events(self) -> None:
+        member = make_member("audited.member@example.com", make_party("Audited Membership"))
+        frappe.delete_doc("Party Member", member)
+        self.assertEqual(
+            audit_events("Party Member", member),
+            [("changed", "configuration"), ("deleted", "configuration")],
+        )

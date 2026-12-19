@@ -1,18 +1,29 @@
 <script setup lang="ts">
-// The portal's root: the routed page and the messages shown from code
-// (useToast: errors, the new-version prompt). A plain placeholder: the
-// project replaces the list with its toast component, and adds the hosts of
-// the layers it builds (dialogs, tooltips, menus).
+// The portal's root: the routed page, the messages shown from code
+// (useToast: errors, the new-version prompt) and the connection banner while
+// the server cannot be reached (FE-CACHE-005). A plain placeholder: the
+// project replaces the list with its toast component and the banner with its
+// ConnectionBanner, and adds the hosts of the layers it builds (dialogs,
+// tooltips, menus).
+import { onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { dismissToast, useToasts } from "@shared/composables";
+import { checkConnection, isOnline, onConnectionChange } from "@shared/frappe";
 
 const { t } = useI18n();
 const toasts = useToasts();
+const offline = ref(!isOnline());
+const stop = onConnectionChange((online) => (offline.value = !online));
+onBeforeUnmount(stop);
 </script>
 
 <template>
   <RouterView />
+  <p v-if="offline" role="alert">
+    {{ t("common.connection.lost") }}
+    <button type="button" @click="checkConnection">{{ t("common.connection.retry") }}</button>
+  </p>
   <ul aria-live="polite">
     <li
       v-for="toast in toasts"

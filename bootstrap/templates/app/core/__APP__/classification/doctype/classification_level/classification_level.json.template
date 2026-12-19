@@ -1,0 +1,96 @@
+{
+ "actions": [],
+ "autoname": "field:code",
+ "creation": "2026-12-19 18:00:00.000000",
+ "description": "A level of the data classification scheme (guide 23). Referenced in code by code only (DOM-CLS-006).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "code",
+  "label",
+  "rank",
+  "flags_column",
+  "audit_reads",
+  "requires_authorisation",
+  "restricted_search"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "set_only_once": 1,
+   "description": "Lowercase letters, digits and underscores, starting with a letter. Cannot be changed later."
+  },
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "rank",
+   "fieldtype": "Int",
+   "label": "Rank",
+   "reqd": 1,
+   "non_negative": 1,
+   "in_list_view": 1,
+   "description": "Higher is more sensitive."
+  },
+  {
+   "fieldname": "flags_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "audit_reads",
+   "fieldtype": "Check",
+   "label": "Audit reads",
+   "default": "0"
+  },
+  {
+   "fieldname": "requires_authorisation",
+   "fieldtype": "Check",
+   "label": "Requires authorisation",
+   "default": "0"
+  },
+  {
+   "fieldname": "restricted_search",
+   "fieldtype": "Check",
+   "label": "Restricted search",
+   "default": "0",
+   "description": "Indexed only in restricted search collections (BE-SRCH-100)."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-19 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Classification",
+ "name": "Classification Level",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Desk User",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "show_title_field_in_link": 1,
+ "sort_field": "rank",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "label",
+ "track_changes": 0
+}

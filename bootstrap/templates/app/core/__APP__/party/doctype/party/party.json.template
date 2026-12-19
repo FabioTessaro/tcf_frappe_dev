@@ -1,0 +1,164 @@
+{
+ "actions": [],
+ "autoname": "format:PTY-{#####}",
+ "creation": "2026-12-19 18:00:00.000000",
+ "description": "Any counterpart: supplier, customer, partner, … (guide 21, DOM-PTY-001).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "party_name",
+  "kind",
+  "status",
+  "main_column",
+  "parent_party",
+  "classification",
+  "roles_section",
+  "roles",
+  "identifiers_section",
+  "identifiers",
+  "screening_section",
+  "screening_status",
+  "screening_column",
+  "screening_checked_on",
+  "screening_list_version"
+ ],
+ "fields": [
+  {
+   "fieldname": "party_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "options": "Organisation\nPerson",
+   "default": "Organisation",
+   "label": "Kind",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "options": "Active\nInactive",
+   "default": "Active",
+   "label": "Status",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "main_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "parent_party",
+   "fieldtype": "Link",
+   "options": "Party",
+   "label": "Parent party",
+   "description": "The group or parent organisation."
+  },
+  {
+   "fieldname": "classification",
+   "fieldtype": "Link",
+   "options": "Classification Level",
+   "label": "Classification",
+   "default": "internal",
+   "reqd": 1
+  },
+  {
+   "fieldname": "roles_section",
+   "fieldtype": "Section Break",
+   "label": "Types"
+  },
+  {
+   "fieldname": "roles",
+   "fieldtype": "Table",
+   "options": "Party Role",
+   "label": "Types"
+  },
+  {
+   "fieldname": "identifiers_section",
+   "fieldtype": "Section Break",
+   "label": "Identifiers"
+  },
+  {
+   "fieldname": "identifiers",
+   "fieldtype": "Table",
+   "options": "Party Identifier",
+   "label": "Identifiers"
+  },
+  {
+   "fieldname": "screening_section",
+   "fieldtype": "Section Break",
+   "label": "Screening",
+   "description": "Set by the party_screening capability (DOM-PTY-010)."
+  },
+  {
+   "fieldname": "screening_status",
+   "fieldtype": "Select",
+   "options": "Not screened\nClear\nFlagged",
+   "default": "Not screened",
+   "label": "Screening status",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "screening_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "screening_checked_on",
+   "fieldtype": "Datetime",
+   "label": "Checked on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "screening_list_version",
+   "fieldtype": "Data",
+   "label": "List version",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-19 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Party",
+ "name": "Party",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Party Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Desk User",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "search_fields": "party_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "party_name",
+ "track_changes": 0
+}

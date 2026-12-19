@@ -5,8 +5,20 @@ from pydantic import BaseModel, ConfigDict
 from @@APP@@.sdk.settings import SettingsAccessor
 
 
+class CapabilityChoice(BaseModel):
+    """The app chosen to provide a capability several apps provide (DOM-CAP-004)."""
+
+    model_config = ConfigDict(frozen=True)
+    capability: str
+    app: str
+
+
 class CoreSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
+
+    # The portal's name for everyone (DOM-SET-004); empty: the portal's built-in name.
+    portal_name: str = ""
+    capability_providers: tuple[CapabilityChoice, ...] = ()
 
     # Requests per minute of each rate tier (guide 307).
     rate_limit_default: int = 600

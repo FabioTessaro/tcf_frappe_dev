@@ -3,3 +3,6 @@ exporter (guide 31). Declare each role once here and use the constant."""
 
 # Read-only access to the audit trail, without System Manager rights (SEC-AUD-011).
 AUDITOR = "Auditor"
+
+# Manages parties, their types, identifiers and members in Desk (guide 21).
+PARTY_MANAGER = "Party Manager"

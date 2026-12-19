@@ -20,6 +20,18 @@
         "params": {},
         "status": 403
       },
+      "core.classification.code_immutable": {
+        "deprecated": false,
+        "message": "A code cannot be changed once it is created.",
+        "params": {},
+        "status": 422
+      },
+      "core.classification.code_invalid": {
+        "deprecated": false,
+        "message": "Use lowercase letters, digits and underscores, starting with a letter.",
+        "params": {},
+        "status": 422
+      },
       "core.conflict": {
         "deprecated": false,
         "message": "Someone else changed this record. Reload it and try again.",
@@ -93,6 +105,71 @@
         "message": "This record does not exist or you cannot see it.",
         "params": {},
         "status": 404
+      },
+      "core.party.code_immutable": {
+        "deprecated": false,
+        "message": "A code cannot be changed once it is created.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.code_invalid": {
+        "deprecated": false,
+        "message": "Use lowercase letters, digits and underscores, starting with a letter.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.identifier_invalid": {
+        "deprecated": false,
+        "message": "{value} is not a valid {identifier_type}.",
+        "params": {
+          "identifier_type": "string",
+          "value": "string"
+        },
+        "status": 422
+      },
+      "core.party.member_desk_access": {
+        "deprecated": false,
+        "message": "Members of a party cannot have Desk access.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.member_duplicate": {
+        "deprecated": false,
+        "message": "This user is already a member of this party.",
+        "params": {},
+        "status": 409
+      },
+      "core.party.member_not_external": {
+        "deprecated": false,
+        "message": "Only website users can be members of a party.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.parent_cycle": {
+        "deprecated": false,
+        "message": "A party cannot be its own parent, directly or through others.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.pattern_invalid": {
+        "deprecated": false,
+        "message": "The validation pattern is not a valid regular expression.",
+        "params": {},
+        "status": 422
+      },
+      "core.party.type_inactive": {
+        "deprecated": false,
+        "message": "The party type {party_type} is not active.",
+        "params": {
+          "party_type": "string"
+        },
+        "status": 422
+      },
+      "core.party.validity_invalid": {
+        "deprecated": false,
+        "message": "The end date cannot be before the start date.",
+        "params": {},
+        "status": 422
       },
       "core.rate_limited": {
         "deprecated": false,

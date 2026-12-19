@@ -1,4 +1,6 @@
 @@APP_MODULE@@ Shared
 @@IF IS_CORE@@
 Audit
+Party
+Classification
 @@ENDIF IS_CORE@@

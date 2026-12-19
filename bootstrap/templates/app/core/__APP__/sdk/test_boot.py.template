@@ -7,6 +7,8 @@ from frappe.tests import IntegrationTestCase
 from pydantic import BaseModel
 
 from @@APP@@.sdk.boot import boot, build_id
+from @@APP@@.sdk.capabilities import PARTY_SCREENING, NotScreened
+from @@APP@@.sdk.testing import fake_provider, make_member, make_party
 
 
 class Extra(BaseModel):
@@ -27,7 +29,10 @@ class TestBoot(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
     def test_ct_boot_002_guests_get_only_the_guest_column(self) -> None:
         with self.set_user("Guest"):
             data = boot()
-        self.assertEqual(set(data), {"csrf_token", "build_id", "lang", "available_languages"})
+        self.assertEqual(
+            set(data), {"csrf_token", "build_id", "lang", "available_languages", "settings"}
+        )
+        self.assertEqual(set(data["settings"]), {"portal_name"})
         codes = [language["code"] for language in data["available_languages"]]
         self.assertIn("en", codes)
 
@@ -43,6 +48,29 @@ class TestBoot(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
         # Core's own part: the user's preferences (FE-SDK-004).
         self.assertEqual(set(data["app_boot"]), {"@@APP@@"})
         self.assertIsInstance(data["app_boot"]["@@APP@@"]["preferences"], dict)
+
+    def test_ct_boot_001_users_get_the_active_capabilities_and_externals_their_parties(
+        self,
+    ) -> None:
+        party = make_party("Boot Supplier", types=["boot_supplier"])
+        make_member("boot.member@example.com", party)
+        with fake_provider(PARTY_SCREENING, NotScreened()):
+            with self.set_user("boot.member@example.com"):
+                external = boot()
+            with self.set_user("Administrator"):
+                internal = boot()
+        self.assertEqual(external["parties"], [{"party": party, "types": ["boot_supplier"]}])
+        self.assertIn("party_screening", external["capabilities"])
+        # Internal users act for no party: they get none.
+        self.assertNotIn("parties", internal)
+        self.assertIn("party_screening", internal["capabilities"])
+
+    def test_dom_set_004_the_portal_name_is_a_portal_safe_setting(self) -> None:
+        settings_doc = frappe.get_doc("Core Settings")
+        settings_doc.portal_name = "Supplier Portal"
+        settings_doc.save()
+        with self.set_user("Guest"):
+            self.assertEqual(boot()["settings"], {"portal_name": "Supplier Portal"})
 
     def test_ct_boot_001_apps_add_data_through_portal_boot(self) -> None:
         hooks = {"portal_boot": ["@@APP@@.sdk.test_boot.portal_boot"]}

@@ -1,6 +1,8 @@
 """Boot data of the portal page and the build identity (guide 32).
 
-Guests get only the guest column of guide 32 (CT-BOOT-002, SYS-ACC-004). Apps add their own
+Guests get only the guest column of guide 32 (CT-BOOT-002, SYS-ACC-004): the portal-safe
+settings among them. Logged-in users also get the active capabilities, and external users the
+parties they act for, with their types (CT-BOOT-001). Apps add their own
 data for logged-in users through the `portal_boot` hook (CT-BOOT-001): dotted paths of
 functions that take no argument and return a pydantic model, found under `app_boot.<app>`.
 
@@ -18,6 +20,7 @@ import frappe
 from pydantic import BaseModel
 
 import @@APP@@
+from @@APP@@.sdk import capabilities, party
 
 
 def boot() -> dict[str, Any]:
@@ -27,12 +30,26 @@ def boot() -> dict[str, Any]:
         "build_id": build_id(),
         "lang": frappe.local.lang,
         "available_languages": available_languages(),
+        "settings": portal_settings(),
     }
     user = frappe.session.user
     if user != "Guest":
         data["session"] = _session(user)
+        data["capabilities"] = capabilities.active_capabilities()
+        if party.is_external(user):
+            data["parties"] = [
+                {"party": name, "types": types}
+                for name, types in party.user_party_types(user).items()
+            ]
         data["app_boot"] = _app_boot()
     return data
+
+
+def portal_settings() -> dict[str, Any]:
+    """The portal-safe settings (DOM-SET-004): only what anyone may see, guests included."""
+    from @@APP@@.interface.settings import settings  # the sdk is imported by settings' module
+
+    return {"portal_name": settings().portal_name or None}
 
 
 @functools.cache

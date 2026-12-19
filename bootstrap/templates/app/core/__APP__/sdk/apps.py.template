@@ -18,6 +18,7 @@ from typing import Any
 import frappe
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from @@APP@@.sdk import capabilities, party
 from @@APP@@.sdk.logging import get_logger
 
 _log = get_logger("@@APP@@.launcher")
@@ -63,15 +64,37 @@ def declared_apps(entries: Iterable[Any] | None = None) -> list[PortalApp]:
     return found
 
 
-def apps_for(roles: Iterable[str], entries: Iterable[Any] | None = None) -> list[PortalApp]:
-    """The apps a user with ROLES may see, in declaration order (CT-REG-001).
+def apps_for(
+    roles: Iterable[str],
+    entries: Iterable[Any] | None = None,
+    *,
+    party_types: Iterable[str] | None = None,
+    capabilities: Iterable[str] = (),
+) -> list[PortalApp]:
+    """The apps a user may see, in declaration order (CT-REG-001, CT-REG-002).
 
-    Apps limited to party types or needing capabilities stay hidden until the party model and
-    capabilities exist (docs/conformance.md): failing closed.
+    ROLES: the user's roles; the app needs one of them. PARTY_TYPES: for an external user, the
+    types of the parties they act for (None for an internal user); an app limited to party types
+    needs one of them. CAPABILITIES: the active ones; an app needs all it requires.
     """
-    held = set(roles)
+    held, active = set(roles), set(capabilities)
+    types = None if party_types is None else set(party_types)
     return [
         app
         for app in declared_apps(entries)
-        if held.intersection(app.roles) and not app.party_types and not app.requires_capabilities
+        if held.intersection(app.roles)
+        and (types is None or not app.party_types or types.intersection(app.party_types))
+        and active.issuperset(app.requires_capabilities)
     ]
+
+
+def apps_for_user(user: str | None = None) -> list[PortalApp]:
+    """The apps USER (default: the current user) may see: their roles, and for an external user
+    the types of their parties; the active capabilities (CT-REG-002)."""
+    user = user or frappe.session.user
+    types = None
+    if party.is_external(user):
+        types = {t for held in party.user_party_types(user).values() for t in held}
+    return apps_for(
+        frappe.get_roles(user), party_types=types, capabilities=capabilities.active_capabilities()
+    )

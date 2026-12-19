@@ -1,0 +1,79 @@
+"""Party helpers and party scoping (guide 21 DOM-PTY-006, 008; guide 300 SEC-MOD-002)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, today
+
+from @@APP@@.sdk import party
+from @@APP@@.sdk.testing import make_member, make_party, make_party_type, make_user
+
+SCOPED = {"party_scoped_doctypes": {"ToDo": "reference_name"}}
+
+
+class TestPartyHelpers(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_dom_pty_003_a_party_holds_several_types(self) -> None:
+        name = make_party("Two Hats", types=["t_supplier", "t_customer"])
+        self.assertEqual(party.party_types(name), ["t_customer", "t_supplier"])
+        self.assertTrue(party.has_party_role(name, "t_supplier"))
+        self.assertIn(name, party.parties_with_role("t_customer"))
+
+    def test_dom_pty_008_types_and_parties_count_only_while_valid_and_active(self) -> None:
+        make_party_type("t_retired")
+        name = make_party("Expired Role", types=["t_partner"])
+        doc = frappe.get_doc("Party", name)
+        doc.append("roles", {"party_type": "t_retired", "valid_to": add_days(today(), -1)})
+        doc.save()
+        self.assertEqual(party.party_types(name), ["t_partner"])
+        frappe.db.set_value("Party Type", "t_partner", "is_active", 0)
+        self.assertEqual(party.party_types(name), [])
+        self.assertEqual(party.parties_with_role("t_partner"), [])
+        inactive = make_party("Dormant", types=["t_customer"], status="Inactive")
+        self.assertFalse(party.has_party_role(inactive, "t_customer"))
+        self.assertNotIn(inactive, party.parties_with_role("t_customer"))
+
+    def test_dom_pty_006_a_user_acts_for_valid_memberships_of_active_parties(self) -> None:
+        user = "helper.member@example.com"
+        current = make_party("Current Employer")
+        primary = make_party("Primary Employer")
+        former = make_party("Former Employer")
+        dormant = make_party("Dormant Employer", status="Inactive")
+        make_member(user, current)
+        make_member(user, primary, is_primary=1)
+        make_member(user, former, valid_to=add_days(today(), -1))
+        make_member(user, dormant)
+        self.assertEqual(party.user_parties(user), [primary, current])
+        self.assertTrue(party.is_external(user))
+        self.assertFalse(party.is_external("Administrator"))
+        self.assertFalse(party.is_external("Guest"))
+
+
+class TestPartyScoping(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_mod_002_external_users_are_limited_to_their_parties(self) -> None:
+        user = "scoped.member@example.com"
+        mine = make_party("Scoped Mine")
+        theirs = make_party("Scoped Theirs")
+        make_member(user, mine)
+        with self.patch_hooks(SCOPED):
+            condition = party.scope_conditions("ToDo", user)
+            self.assertEqual(condition, f"`tabToDo`.`reference_name` in ('{mine}')")
+            self.assertTrue(
+                party.has_party_access(frappe._dict(doctype="ToDo", reference_name=mine), user)
+            )
+            self.assertFalse(
+                party.has_party_access(frappe._dict(doctype="ToDo", reference_name=theirs), user)
+            )
+
+    def test_sec_mod_002_internal_users_are_not_party_scoped(self) -> None:
+        with self.patch_hooks(SCOPED):
+            self.assertEqual(party.scope_conditions("ToDo", "Administrator"), "")
+            doc = frappe._dict(doctype="ToDo", reference_name="anything")
+            self.assertTrue(party.has_party_access(doc, "Administrator"))
+
+    def test_sec_mod_002_an_external_user_without_a_party_sees_nothing(self) -> None:
+        user = make_user("partyless@example.com", website_user=True)
+        with self.patch_hooks(SCOPED):
+            self.assertEqual(party.scope_conditions("ToDo", user), "1=0")
+
+    def test_sec_mod_002_an_undeclared_doctype_cannot_be_scoped(self) -> None:
+        with self.assertRaisesRegex(TypeError, "party_scoped_doctypes"):
+            party.scope_conditions("Note", "Administrator")

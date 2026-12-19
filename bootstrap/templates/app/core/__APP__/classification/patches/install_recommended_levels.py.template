@@ -1,0 +1,14 @@
+"""Install the recommended classification levels of guide 23 that are missing; levels the
+deployment changed or added stay as they are."""
+
+import frappe
+
+from @@APP@@.classification.constants import RECOMMENDED_LEVELS
+
+
+def execute() -> None:
+    for level in RECOMMENDED_LEVELS:
+        if not frappe.db.exists("Classification Level", level["code"]):
+            doc = frappe.get_doc({"doctype": "Classification Level", **level})
+            # perm-bypass: runs during install and migrate, as the system.
+            doc.insert(ignore_permissions=True)

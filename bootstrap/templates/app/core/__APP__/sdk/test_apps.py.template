@@ -1,4 +1,5 @@
-"""Launcher entries: validation and filtering by role (guide 33, CT-REG-001, CT-REG-004)."""
+"""Launcher entries: validation and filtering by role, party type and capability (guide 33,
+CT-REG-001, CT-REG-002, CT-REG-004)."""
 
 from unittest import TestCase
 
@@ -36,7 +37,28 @@ class TestApps(TestCase):
         self.assertEqual([a.id for a in apps_for(["Quality User"], [HR, QA])], ["quality"])
         self.assertEqual(apps_for(["Guest"], [HR, QA]), [])
 
-    def test_ct_reg_party_types_and_capabilities_stay_hidden_for_now(self) -> None:
-        external = {**HR, "id": "supplier", "party_types": ["SUP"]}
-        gated = {**HR, "id": "esign", "requires_capabilities": ["esign"]}
-        self.assertEqual([a.id for a in apps_for(["HR User"], [external, gated, HR])], ["hr"])
+    def test_ct_reg_002_party_types_limit_external_users_only(self) -> None:
+        supplier = {**HR, "id": "supplier", "party_types": ["supplier"]}
+        entries = [supplier, HR]
+        # An external user sees it through a party of that type, and not otherwise.
+        self.assertEqual(
+            [a.id for a in apps_for(["HR User"], entries, party_types={"supplier"})],
+            ["supplier", "hr"],
+        )
+        self.assertEqual(
+            [a.id for a in apps_for(["HR User"], entries, party_types={"customer"})], ["hr"]
+        )
+        self.assertEqual([a.id for a in apps_for(["HR User"], entries, party_types=set())], ["hr"])
+        # An internal user goes by role only.
+        self.assertEqual([a.id for a in apps_for(["HR User"], entries)], ["supplier", "hr"])
+
+    def test_ct_reg_002_required_capabilities_must_all_be_active(self) -> None:
+        gated = {**HR, "id": "esign", "requires_capabilities": ["esign", "document_control"]}
+        self.assertEqual([a.id for a in apps_for(["HR User"], [gated, HR])], ["hr"])
+        self.assertEqual(
+            [a.id for a in apps_for(["HR User"], [gated, HR], capabilities=["esign"])], ["hr"]
+        )
+        both = ["esign", "document_control"]
+        self.assertEqual(
+            [a.id for a in apps_for(["HR User"], [gated, HR], capabilities=both)], ["esign", "hr"]
+        )

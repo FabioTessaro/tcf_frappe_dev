@@ -2,8 +2,11 @@
 // permissions.ts come with their first user (docs/conformance.md).
 export { call, type CallOptions } from "./call";
 export {
+  checkConnection,
+  isOnline,
   newTraceId,
   onBuildChange,
+  onConnectionChange,
   onSessionExpired,
   request,
   type RequestOptions,
@@ -12,10 +15,15 @@ export { errorKey } from "./errors";
 export { errorMessages } from "./generated/error-messages";
 export {
   boot,
+  hasCapability,
   isLoggedIn,
+  partyTypes,
+  portalName,
   readBoot,
   type BootData,
   type Language,
+  type PartyInfo,
+  type PortalSettings,
   type SessionInfo,
 } from "./session";
 export {

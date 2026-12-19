@@ -1,10 +1,21 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "../../../tests/mocks/server";
 
 import { call } from "./call";
-import { newTraceId, onBuildChange, onSessionExpired, request, resetClient } from "./client";
+import {
+  PING_PATH,
+  checkConnection,
+  isOnline,
+  newTraceId,
+  onBuildChange,
+  onConnectionChange,
+  onSessionExpired,
+  request,
+  resetClient,
+  timing,
+} from "./client";
 import { boot } from "./session";
 import { AppError, NetworkError } from "./types";
 
@@ -12,7 +23,13 @@ const envelope = (code: string, extra: object = {}) => ({
   error: { code, params: {}, message: "server text", fields: [], trace_id: "t-1", ...extra },
 });
 
+const delays = { ...timing };
+beforeEach(() => {
+  Object.assign(timing, { retries: [1, 1, 1], pingFirst: 5, pingMax: 20 });
+});
+
 afterEach(() => {
+  Object.assign(timing, delays);
   resetClient();
   delete boot.build_id;
   delete boot.csrf_token;
@@ -81,6 +98,123 @@ describe("request (guide 104)", () => {
     stop();
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith("2+b");
+  });
+});
+
+describe("read retries (FE-CLI-005)", () => {
+  it("retries a read three times on a network failure, with one trace id", async () => {
+    const traces: (string | null)[] = [];
+    server.use(
+      http.get("/x", ({ request: r }) => {
+        traces.push(r.headers.get("X-Trace-Id"));
+        return HttpResponse.error();
+      }),
+    );
+    await expect(request("/x")).rejects.toBeInstanceOf(NetworkError);
+    expect(traces).toHaveLength(4);
+    expect(new Set(traces).size).toBe(1);
+  });
+
+  it("resolves when a retry succeeds", async () => {
+    let calls = 0;
+    server.use(
+      http.get("/x", () => (++calls < 3 ? HttpResponse.error() : HttpResponse.json({ ok: 1 }))),
+    );
+    await expect(request("/x")).resolves.toEqual({ ok: 1 });
+    expect(calls).toBe(3);
+  });
+
+  it("never retries a write", async () => {
+    let calls = 0;
+    server.use(
+      http.post("/x", () => {
+        calls++;
+        return HttpResponse.error();
+      }),
+    );
+    await expect(request("/x", { method: "POST", data: {} })).rejects.toBeInstanceOf(NetworkError);
+    expect(calls).toBe(1);
+  });
+
+  it("can be turned off for a read", async () => {
+    let calls = 0;
+    server.use(
+      http.get("/x", () => {
+        calls++;
+        return HttpResponse.error();
+      }),
+    );
+    await expect(request("/x", { retry: false })).rejects.toBeInstanceOf(NetworkError);
+    expect(calls).toBe(1);
+  });
+
+  it("waits retry_after on core.rate_limited, and gives up when it is long", async () => {
+    let calls = 0;
+    const limited = (after: number) =>
+      HttpResponse.json(envelope("core.rate_limited", { params: { retry_after: after } }), {
+        status: 429,
+      });
+    server.use(http.get("/x", () => (++calls === 1 ? limited(0) : HttpResponse.json({}))));
+    await expect(request("/x")).resolves.toEqual({});
+    expect(calls).toBe(2);
+    calls = 0;
+    server.use(http.get("/x", () => (++calls, limited(60))));
+    await expect(request("/x")).rejects.toMatchObject({ code: "core.rate_limited" });
+    expect(calls).toBe(1);
+  });
+
+  it("does not retry other errors", async () => {
+    let calls = 0;
+    server.use(
+      http.get(
+        "/x",
+        () => (++calls, HttpResponse.json(envelope("core.not_found"), { status: 404 })),
+      ),
+    );
+    await expect(request("/x")).rejects.toMatchObject({ code: "core.not_found" });
+    expect(calls).toBe(1);
+  });
+});
+
+describe("connection state (FE-CACHE-005)", () => {
+  it("is lost on a network failure and back when the ping answers", async () => {
+    const changes: boolean[] = [];
+    const stop = onConnectionChange((online) => changes.push(online));
+    let down = true;
+    server.use(
+      http.get("/x", () => HttpResponse.error()),
+      http.get(PING_PATH, () =>
+        down ? HttpResponse.error() : HttpResponse.json({ message: "pong" }),
+      ),
+    );
+    await request("/x", { retry: false }).catch(() => undefined);
+    expect(isOnline()).toBe(false);
+    down = false;
+    await vi.waitFor(() => expect(isOnline()).toBe(true));
+    stop();
+    expect(changes).toEqual([false, true]);
+  });
+
+  it("checks at once on Try now", async () => {
+    timing.pingFirst = 60_000;
+    server.use(
+      http.get("/x", () => HttpResponse.error()),
+      http.get(PING_PATH, () => HttpResponse.json({ message: "pong" })),
+    );
+    await request("/x", { retry: false }).catch(() => undefined);
+    expect(isOnline()).toBe(false);
+    await expect(checkConnection()).resolves.toBe(true);
+  });
+
+  it("is back as soon as any request gets a response, an error included", async () => {
+    timing.pingFirst = 60_000;
+    server.use(http.get("/x", () => HttpResponse.error()));
+    await request("/x", { retry: false }).catch(() => undefined);
+    server.use(
+      http.get("/x", () => HttpResponse.json(envelope("core.not_found"), { status: 404 })),
+    );
+    await request("/x").catch(() => undefined);
+    expect(isOnline()).toBe(true);
   });
 });
 

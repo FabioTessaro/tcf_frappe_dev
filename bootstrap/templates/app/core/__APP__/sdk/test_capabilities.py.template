@@ -1,0 +1,97 @@
+"""Capabilities: fallback, providers, and the one-provider rule (guide 22)."""
+
+from typing import Any
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.interface.settings import settings
+from @@APP@@.sdk import capabilities
+from @@APP@@.sdk.capabilities import (
+    PARTY_SCREENING,
+    CapabilityConflict,
+    NotScreened,
+    PartyRef,
+    ScreeningResult,
+    capability,
+)
+from @@APP@@.sdk.testing import fake_provider
+
+
+class ClearScreening:
+    """A provider of party_screening for these tests."""
+
+    def screen(self, data: PartyRef) -> ScreeningResult:
+        return ScreeningResult(status="Clear", list_version="2026-12")
+
+
+class NotAScreening:
+    pass
+
+
+def providing(
+    *apps: str, path: str = "@@APP@@.sdk.test_capabilities.ClearScreening"
+) -> dict[str, dict[str, str]]:
+    """The declarations of APPS, each providing party_screening with PATH."""
+    return {app: {"party_screening": path} for app in apps}
+
+
+class TestCapabilities(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def patch_providers(self, by_app: dict[str, Any]) -> None:
+        patcher = patch.object(capabilities, "declarations", lambda: by_app)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_dom_cap_002_without_a_provider_the_fallback_answers(self) -> None:
+        service = capability(PARTY_SCREENING)
+        self.assertIsInstance(service, NotScreened)
+        self.assertEqual(service.screen(PartyRef(party="X")).status, "Not screened")
+        self.assertNotIn("party_screening", capabilities.active_capabilities())
+
+    def test_dom_cap_003_a_provider_serves_the_capability(self) -> None:
+        self.patch_providers(providing("screening"))
+        result = capability(PARTY_SCREENING).screen(PartyRef(party="X"))
+        self.assertEqual(result.status, "Clear")
+        self.assertEqual(capabilities.active_capabilities(), ["party_screening"])
+        self.assertEqual(capabilities.check_providers(), [])
+
+    def test_dom_cap_004_two_providers_need_a_choice_in_core_settings(self) -> None:
+        self.patch_providers(providing("screening", "screening_plus"))
+        with self.assertRaisesRegex(CapabilityConflict, "choose one in Core Settings"):
+            capability(PARTY_SCREENING)
+        self.assertNotIn("party_screening", capabilities.active_capabilities())
+        self.assertEqual(len(capabilities.check_providers()), 1)
+        with self.assertRaises(CapabilityConflict):
+            capabilities.after_migrate()
+        doc = frappe.get_doc("Core Settings")
+        doc.append("capability_providers", {"capability": "party_screening", "app": "screening"})
+        doc.save()
+        self.assertEqual(settings().capability_providers[0].app, "screening")
+        self.assertEqual(capability(PARTY_SCREENING).screen(PartyRef(party="X")).status, "Clear")
+        self.assertEqual(capabilities.check_providers(), [])
+
+    def test_dom_cap_001_providers_only_serve_capabilities_the_sdk_defines(self) -> None:
+        self.patch_providers({"other": {"teleport": "other.interface.Teleport"}})
+        self.assertEqual(
+            capabilities.check_providers(),
+            ["other provides teleport, which the core sdk does not define"],
+        )
+
+    def test_dom_cap_005_a_provider_must_implement_the_protocol(self) -> None:
+        self.patch_providers(
+            providing("screening", path="@@APP@@.sdk.test_capabilities.NotAScreening")
+        )
+        with self.assertRaisesRegex(TypeError, "does not implement party_screening"):
+            capability(PARTY_SCREENING)
+
+    def test_dom_cap_006_consumers_can_be_tested_against_a_fake_provider(self) -> None:
+        with fake_provider(PARTY_SCREENING, ClearScreening()):
+            self.assertEqual(
+                capability(PARTY_SCREENING).screen(PartyRef(party="X")).status, "Clear"
+            )
+            self.assertIn("party_screening", capabilities.active_capabilities())
+        self.assertIsInstance(capability(PARTY_SCREENING), NotScreened)
+        with self.assertRaises(TypeError):
+            with fake_provider(PARTY_SCREENING, NotAScreening()):
+                pass

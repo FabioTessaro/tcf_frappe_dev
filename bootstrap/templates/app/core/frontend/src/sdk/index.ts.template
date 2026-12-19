@@ -4,7 +4,7 @@
 export { defineApp } from "./define-app";
 export type { AppManifest } from "./manifest.types";
 export type { NavGroup, NavItem } from "./nav.types";
-export { hasAnyRole } from "./permissions";
+export { hasAnyRole, hasPartyType } from "./permissions";
 export { usePreference } from "./preferences";
 export type { PreferenceOptions, PreferenceScope } from "./preferences";
 import "./route-meta.types";

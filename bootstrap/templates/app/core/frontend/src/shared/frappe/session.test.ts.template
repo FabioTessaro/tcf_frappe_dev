@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isLoggedIn, readBoot } from "./session";
+import { hasCapability, isLoggedIn, partyTypes, portalName, readBoot } from "./session";
 
 function page(content: string | null): Document {
   const doc = document.implementation.createHTMLDocument();
@@ -33,5 +33,27 @@ describe("isLoggedIn", () => {
     expect(
       isLoggedIn({ session: { user: "u", full_name: "U", roles: [], user_type: "System User" } }),
     ).toBe(true);
+  });
+});
+
+describe("boot helpers (CT-BOOT-001)", () => {
+  it("lists an external user's party types once; none for an internal user", () => {
+    const parties = [
+      { party: "PTY-00001", types: ["supplier", "customer"] },
+      { party: "PTY-00002", types: ["supplier"] },
+    ];
+    expect(partyTypes({ parties })).toEqual(["supplier", "customer"]);
+    expect(partyTypes({})).toBeUndefined();
+  });
+  it("tells whether a capability is active", () => {
+    expect(hasCapability("party_screening", { capabilities: ["party_screening"] })).toBe(true);
+    expect(hasCapability("party_screening", {})).toBe(false);
+  });
+  it("uses the portal name from Core Settings, else the built-in one", () => {
+    expect(portalName("Portal", { settings: { portal_name: "Supplier Hub" } })).toBe(
+      "Supplier Hub",
+    );
+    expect(portalName("Portal", { settings: { portal_name: null } })).toBe("Portal");
+    expect(portalName("Portal", {})).toBe("Portal");
   });
 });

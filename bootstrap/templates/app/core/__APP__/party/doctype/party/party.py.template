@@ -1,0 +1,53 @@
+"""Party: any counterpart, the one master of suppliers, customers, partners, … (guide 21)."""
+
+from __future__ import annotations
+
+import re
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.party.errors import PartyErrors
+from @@APP@@.party.validation import check_validity
+
+
+class Party(Document):  # type: ignore[misc]  # Frappe is untyped
+    def validate(self) -> None:
+        check_validity(self.roles)
+        check_validity(self.identifiers)
+        self._check_types()
+        self._check_identifiers()
+        self._check_parent()
+
+    def _check_types(self) -> None:
+        # Only a newly added or changed role must name an active type: a type retired later
+        # does not block editing the party.
+        before = self.get_doc_before_save()
+        held = {r.party_type for r in before.roles} if before else set()
+        for row in self.roles:
+            if row.party_type in held:
+                continue
+            # perm-bypass: reference data, read for validation.
+            if not frappe.db.get_value("Party Type", row.party_type, "is_active"):
+                raise PartyErrors.TYPE_INACTIVE(party_type=row.party_type)
+
+    def _check_identifiers(self) -> None:
+        for row in self.identifiers:
+            # perm-bypass: reference data, read for validation.
+            pattern = frappe.db.get_value(
+                "Identifier Type", row.identifier_type, "validation_pattern"
+            )
+            if pattern and not re.fullmatch(pattern, row.value or ""):
+                raise PartyErrors.IDENTIFIER_INVALID(
+                    value=row.value or "", identifier_type=row.identifier_type
+                )
+
+    def _check_parent(self) -> None:
+        seen = {self.name}
+        parent = self.parent_party
+        while parent:
+            if parent in seen:
+                raise PartyErrors.PARENT_CYCLE()
+            seen.add(parent)
+            # perm-bypass: walking the chain of parents for validation.
+            parent = frappe.db.get_value("Party", parent, "parent_party")

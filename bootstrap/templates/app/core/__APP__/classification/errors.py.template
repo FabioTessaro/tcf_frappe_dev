@@ -1,0 +1,14 @@
+"""Error codes of the classification scheme (guide 30)."""
+
+from frappe.utils.translations import N_
+
+from @@APP@@.sdk.errors import ErrorCatalog, ErrorCode
+
+
+class ClassificationErrors(ErrorCatalog):
+    namespace = "core.classification"
+
+    CODE_INVALID = ErrorCode(
+        422, N_("Use lowercase letters, digits and underscores, starting with a letter.")
+    )
+    CODE_IMMUTABLE = ErrorCode(422, N_("A code cannot be changed once it is created."))

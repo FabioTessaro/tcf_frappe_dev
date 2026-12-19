@@ -1,0 +1,181 @@
+"""Capabilities: functionality one app provides to others without a dependency (guide 22).
+
+Core defines each capability here: a name, a Python protocol, the pydantic models it exchanges
+(DOM-CAP-005) and a fallback (DOM-CAP-002); defining one is an sdk change (DOM-CAP-001). A
+provider app registers a class of its own interface,
+
+    provides_capabilities = {"party_screening": "screening.interface.screening.Screening"}
+
+and consumers ask for the capability, never for an app (DOM-CAP-003):
+
+    result = capability(PARTY_SCREENING).screen(PartyRef(party=name))
+
+At most one provider serves a capability (DOM-CAP-004): with several installed, Core Settings
+names the one to use; without that choice the site check fails (`check_providers`, run after
+every migrate) and so does every lookup.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal, Protocol, runtime_checkable
+
+import frappe
+from pydantic import BaseModel, ConfigDict
+
+
+@dataclass(frozen=True)
+class Capability:
+    """One capability: its name, the protocol providers implement and the fallback's class."""
+
+    name: str
+    protocol: type
+    fallback: type
+
+
+_DEFINED: dict[str, Capability] = {}
+# Fake providers of tests, by capability name (`sdk.testing.fake_provider`, DOM-CAP-006).
+_FAKES: dict[str, Any] = {}
+
+
+def _define(name: str, protocol: type, fallback: type) -> Capability:
+    capability_ = Capability(name, protocol, fallback)
+    _DEFINED[name] = capability_
+    return capability_
+
+
+def defined() -> dict[str, Capability]:
+    """Every capability the sdk defines, by name."""
+    return dict(_DEFINED)
+
+
+class CapabilityConflict(Exception):
+    """Several installed apps provide a capability and Core Settings names none (DOM-CAP-004)."""
+
+
+# --- party_screening (guide 22, DOM-PTY-010) --------------------------------------------------
+
+
+class PartyRef(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    party: str
+
+
+class ScreeningResult(BaseModel):
+    """Not screened (the fallback), clear, or flagged by the provider's lists."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    status: Literal["Not screened", "Clear", "Flagged"]
+    checked_on: datetime | None = None
+    list_version: str | None = None
+
+
+@runtime_checkable
+class PartyScreening(Protocol):
+    def screen(self, data: PartyRef) -> ScreeningResult:
+        """Screen one party against restricted-party and sanctions lists."""
+        ...
+
+
+class NotScreened:
+    """Fallback of `party_screening`: no provider, so every party is "Not screened"."""
+
+    def screen(self, data: PartyRef) -> ScreeningResult:
+        return ScreeningResult(status="Not screened")
+
+
+PARTY_SCREENING = _define("party_screening", PartyScreening, NotScreened)
+
+
+# --- providers --------------------------------------------------------------------------------
+
+
+def declarations() -> dict[str, dict[str, str]]:
+    """App → its `provides_capabilities` (capability → dotted path), for every installed app."""
+    found: dict[str, dict[str, str]] = {}
+    for app in frappe.get_installed_apps():
+        for declared in frappe.get_hooks("provides_capabilities", app_name=app) or []:
+            if isinstance(declared, dict):
+                found.setdefault(app, {}).update(
+                    {k: v for k, v in declared.items() if isinstance(v, str)}
+                )
+    return found
+
+
+def providers(name: str) -> dict[str, str]:
+    """App → dotted path of its class, for every installed app providing capability NAME."""
+    return {app: paths[name] for app, paths in declarations().items() if name in paths}
+
+
+def _chosen() -> dict[str, str]:
+    from @@APP@@.interface.settings import settings  # the sdk is imported by settings' module
+
+    return {row.capability: row.app for row in settings().capability_providers}
+
+
+def _provider_path(name: str) -> str | None:
+    """The dotted path of the class serving NAME; None for the fallback."""
+    found = providers(name)
+    if len(found) <= 1:
+        return next(iter(found.values()), None)
+    app = _chosen().get(name)
+    if app not in found:
+        raise CapabilityConflict(
+            f"{name} is provided by {', '.join(sorted(found))}: choose one in Core Settings "
+            "(DOM-CAP-004)"
+        )
+    return found[app]
+
+
+def capability(capability_: Capability) -> Any:
+    """An instance serving CAPABILITY_: its provider's, or the fallback's."""
+    if capability_.name in _FAKES:
+        return _FAKES[capability_.name]
+    path = _provider_path(capability_.name)
+    if path is None:
+        return capability_.fallback()
+    instance = frappe.get_attr(path)()
+    if not isinstance(instance, capability_.protocol):
+        raise TypeError(f"{path} does not implement {capability_.name}")
+    return instance
+
+
+def active_capabilities() -> list[str]:
+    """The capabilities a provider serves (boot data, CT-BOOT-001; the launcher, CT-REG-002).
+
+    A capability in conflict counts as not active: failing closed."""
+    active = []
+    for name in sorted(_DEFINED):
+        if name in _FAKES:
+            active.append(name)
+            continue
+        try:
+            if _provider_path(name) is not None:
+                active.append(name)
+        except CapabilityConflict:
+            continue
+    return active
+
+
+def check_providers() -> list[str]:
+    """The site check (DOM-CAP-004): every problem with the installed providers."""
+    problems = [
+        f"{app} provides {name}, which the core sdk does not define"
+        for app, paths in sorted(declarations().items())
+        for name in sorted(paths)
+        if name not in _DEFINED
+    ]
+    for name in sorted(_DEFINED):
+        try:
+            _provider_path(name)
+        except CapabilityConflict as exc:
+            problems.append(str(exc))
+    return problems
+
+
+def after_migrate() -> None:
+    """`after_migrate` hook: a site with an unresolved capability fails its migrate."""
+    problems = check_providers()
+    if problems:
+        raise CapabilityConflict("; ".join(problems))

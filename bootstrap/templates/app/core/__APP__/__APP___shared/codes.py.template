@@ -1,0 +1,22 @@
+"""Codes of catalogue records (Party Type, Identifier Type, Classification Level): the names
+code refers to them by (DOM-PTY-002, DOM-CLS-006), so they follow one pattern and never change
+once created (DOM-PTY-007)."""
+
+from __future__ import annotations
+
+import re
+
+from frappe.model.document import Document
+
+from @@APP@@.sdk.errors import ErrorCode
+
+CODE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def check_code(doc: Document, invalid: ErrorCode, immutable: ErrorCode) -> None:
+    """Raise INVALID when DOC's code breaks the pattern, IMMUTABLE when a saved code changed."""
+    if not CODE.match(doc.code or ""):
+        raise invalid()
+    before = None if doc.is_new() else doc.get_doc_before_save()
+    if before is not None and before.code != doc.code:
+        raise immutable()

@@ -1,7 +1,8 @@
 // The whole portal in a test (guide 401, integration tests): the shell's
 // routes and guards as main.ts builds them, every core view and layout, the
 // core strings, on an in-memory history under /portal. The session is the boot
-// data's, as on the portal page: SESSION here, a guest without one.
+// data's, as on the portal page: SESSION here, a guest without one; PARTIES
+// make the user external.
 import { flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 
@@ -13,7 +14,7 @@ import { catchAllRoute, coreRoutes } from "@/app/router/routes";
 import auth from "@/platform/auth/locales/en.json";
 import launcher from "@/platform/launcher/locales/en.json";
 import type { AppManifest } from "@sdk";
-import { boot, type SessionInfo } from "@shared/frappe";
+import { boot, type PartyInfo, type SessionInfo } from "@shared/frappe";
 import { mergeLocales, type Messages } from "@shared/i18n";
 
 import { render } from "./render";
@@ -29,6 +30,8 @@ export function fakeSession(roles: string[] = []): SessionInfo {
 export interface PortalOptions {
   /** The signed-in user; none for a guest. */
   session?: SessionInfo;
+  /** The parties of an external user; none for an internal user. */
+  parties?: PartyInfo[];
   /** The apps' manifests, whose routes the router gets (the build's registry). */
   manifests?: AppManifest[];
   /** More strings, e.g. the apps' titles. */
@@ -38,9 +41,10 @@ export interface PortalOptions {
 /** Mount the portal at PATH as OPTIONS say. */
 export async function mountPortal(
   path: string,
-  { session, manifests = [], messages = {} }: PortalOptions = {},
+  { session, parties, manifests = [], messages = {} }: PortalOptions = {},
 ) {
   boot.session = session;
+  boot.parties = parties;
   const router = createRouter({
     history: createMemoryHistory("/portal"),
     routes: [...coreRoutes, ...appRoutes(manifests, AppShellLayout), catchAllRoute],
@@ -60,4 +64,5 @@ export async function mountPortal(
 /** Back to a guest page (call after each test). */
 export function resetPortal(): void {
   delete boot.session;
+  delete boot.parties;
 }

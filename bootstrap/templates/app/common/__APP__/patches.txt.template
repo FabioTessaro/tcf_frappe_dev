@@ -2,6 +2,7 @@
 # Patches that run before doctypes are migrated: <feature>.patches.<name>
 @@IF IS_CORE@@
 @@APP@@.audit.patches.create_auditor_role
+@@APP@@.party.patches.create_party_manager_role
 @@ENDIF IS_CORE@@
 
 [post_model_sync]
@@ -9,4 +10,5 @@
 @@IF IS_CORE@@
 @@APP@@.auth.patches.apply_security_settings
 @@APP@@.account.patches.enable_portal_languages
+@@APP@@.classification.patches.install_recommended_levels
 @@ENDIF IS_CORE@@

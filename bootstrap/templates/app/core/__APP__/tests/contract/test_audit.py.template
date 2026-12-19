@@ -1,0 +1,58 @@
+"""Contract test `audit` (guide 403, guide 302): every doctype of the platform's apps is
+audited, as business data or configuration, unless its feature excludes it with a reason; every
+business doctype carries a classification (DOM-CLS-001)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.audit import changes
+from @@APP@@.sdk import classification
+from @@APP@@.tests.contract.apps import platform_apps
+
+
+def audited_candidates() -> list[tuple[str, str, str]]:
+    """(app, module, doctype) of the platform's doctypes that are not child or single."""
+    found = []
+    for app in platform_apps():
+        modules = frappe.get_all("Module Def", filters={"app_name": app}, pluck="name")
+        # perm-bypass: the contract test reads every doctype's definition.
+        for row in frappe.get_all(
+            "DocType",
+            filters={"module": ["in", modules], "istable": 0, "issingle": 0},
+            fields=["name", "module"],
+            order_by="name",
+        ):
+            found.append((app, row.module, row.name))
+    return found
+
+
+class TestAudit(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_aud_002_every_doctype_is_audited_or_excluded_with_a_reason(self) -> None:
+        found = audited_candidates()
+        self.assertTrue(found, "no doctype found: the scan is broken")
+        for app, module, doctype in found:
+            with self.subTest(doctype=doctype):
+                configuration, excluded = changes.declarations(app, module)
+                if doctype in excluded:
+                    self.assertTrue(str(excluded[doctype]).strip(), f"{doctype}: no reason")
+                    self.assertIsNone(changes.kind_of(doctype))
+                else:
+                    self.assertIn(changes.kind_of(doctype), ("data", "configuration"))
+
+    def test_sec_aud_002_declarations_name_doctypes_of_their_module(self) -> None:
+        # A misspelt name in CONFIGURATION_DOCTYPES or AUDIT_EXCLUDED would audit the doctype
+        # as data, or not at all, without anyone noticing.
+        for app in platform_apps():
+            for module in frappe.get_all("Module Def", filters={"app_name": app}, pluck="name"):
+                configuration, excluded = changes.declarations(app, module)
+                for doctype in configuration | set(excluded):
+                    with self.subTest(module=module, doctype=doctype):
+                        self.assertEqual(frappe.db.get_value("DocType", doctype, "module"), module)
+
+    def test_dom_cls_001_every_business_doctype_has_a_classification(self) -> None:
+        for _app, _module, doctype in audited_candidates():
+            if changes.kind_of(doctype) != "data":
+                continue
+            with self.subTest(doctype=doctype):
+                field = frappe.get_meta(doctype).get_field(classification.FIELD)
+                self.assertIsNotNone(field, f"{doctype} is business data without a classification")

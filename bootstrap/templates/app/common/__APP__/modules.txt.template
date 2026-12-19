@@ -3,4 +3,5 @@
 Audit
 Party
 Classification
+Integration
 @@ENDIF IS_CORE@@

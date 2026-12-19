@@ -17,6 +17,7 @@ from frappe.model.document import Document
 
 from @@APP@@.audit.constants import (
     HASHED_FIELDS,
+    HIDDEN_VALUE,
     MAIN_STREAM,
     TIMESTAMP_FORMAT,
     UNDIFFED_FIELDS,
@@ -72,15 +73,23 @@ def record(
 
 
 def diff(doc: Document) -> dict[str, list[Any]]:
-    """Field-level before/after of DOC's last save: {field: [before, after]}."""
+    """Field-level before/after of DOC's last save: {field: [before, after]}. Child table rows
+    are compared by their values; secrets are never written, only that they changed."""
     before = doc.get_doc_before_save()
-    old = before.as_dict(no_default_fields=True) if before else {}
-    new = doc.as_dict(no_default_fields=True)
+    old = _values(before) if before else {}
+    new = _values(doc)
+    hidden = {f.fieldname for f in doc.meta.fields if f.fieldtype == "Password"}
     return {
-        key: [old.get(key), value]
+        key: [HIDDEN_VALUE, HIDDEN_VALUE] if key in hidden else [old.get(key), value]
         for key, value in sorted(new.items())
-        if key not in UNDIFFED_FIELDS and old.get(key) != value
+        if key not in UNDIFFED_FIELDS and _normalise(old.get(key)) != _normalise(value)
     }
+
+
+def _values(doc: Document) -> dict[str, Any]:
+    return doc.as_dict(  # type: ignore[no-any-return]  # Frappe is untyped
+        no_default_fields=True, no_child_table_fields=True, no_private_properties=True
+    )
 
 
 def event_hash(values: dict[str, Any]) -> str:

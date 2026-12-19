@@ -21,6 +21,12 @@ msgstr ""
 msgid "A Website User (SEC-MOD-003)."
 msgstr ""
 
+#. Description of the 'Service account' (Link) field in DocType 'Integration
+#. Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:60
+msgid "A Website User, member of this party only, with an API key and secret (BE-API-011)."
+msgstr ""
+
 #: @@APP@@/classification/errors.py:26 @@APP@@/party/errors.py:26
 msgid "A code cannot be changed once it is created."
 msgstr ""
@@ -68,6 +74,11 @@ msgid "An external identifier of a party."
 msgstr ""
 
 #. Description of a DocType
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:5
+msgid "An external system that calls the integration API through its service account (guide 204). Changes are audited as configuration."
+msgstr ""
+
+#. Description of a DocType
 #: @@APP@@/party/doctype/party/party.json
 msgid "Any counterpart: supplier, customer, partner, … (guide 21, DOM-PTY-001)."
 msgstr ""
@@ -95,6 +106,7 @@ msgstr ""
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:218
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:51
 #: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:89
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:106
 msgid "Auditor"
 msgstr ""
 
@@ -165,6 +177,16 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
+#. Label of the client (Link) field in DocType 'Integration Idempotency Key'
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:20
+msgid "Client"
+msgstr ""
+
+#. Label of the client_name (Data) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:23
+msgid "Client name"
+msgstr ""
+
 #. Label of the code (Data) field in DocType 'Classification Level'
 #. Label of the code (Data) field in DocType 'Identifier Type'
 #. Label of the code (Data) field in DocType 'Party Type'
@@ -206,6 +228,11 @@ msgstr ""
 #. Label of the ref_doctype (Link) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:108
 msgid "Document type"
+msgstr ""
+
+#. Label of the enabled (Check) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:32
+msgid "Enabled"
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:148
@@ -280,6 +307,12 @@ msgstr ""
 msgid "IP address"
 msgstr ""
 
+#. Label of the idempotency_key (Data) field in DocType 'Integration
+#. Idempotency Key'
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:28
+msgid "Idempotency key"
+msgstr ""
+
 #. Name of a DocType
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:42
 msgid "Identifier Type"
@@ -310,6 +343,21 @@ msgstr ""
 #. 'Classification Level'
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:65
 msgid "Indexed only in restricted search collections (BE-SRCH-100)."
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:93
+msgid "Integration Client"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/integration/doctype/integration_client_scope/integration_client_scope.json:24
+msgid "Integration Client Scope"
+msgstr ""
+
+#. Name of a DocType
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:57
+msgid "Integration Idempotency Key"
 msgstr ""
 
 #. Label of the kind (Select) field in DocType 'Party'
@@ -381,6 +429,11 @@ msgstr ""
 msgid "Not screened"
 msgstr ""
 
+#. Label of the description (Small Text) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:86
+msgid "Notes"
+msgstr ""
+
 #: @@APP@@/party/errors.py:39
 msgid "Only website users can be members of a party."
 msgstr ""
@@ -402,9 +455,11 @@ msgid "Parent party"
 msgstr ""
 
 #. Label of the party (Data) field in DocType 'Audit Event'
+#. Label of the party (Link) field in DocType 'Integration Client'
 #. Name of a DocType
 #. Label of the party (Link) field in DocType 'Party Member'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:87
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:41
 #: @@APP@@/party/doctype/party/party.json:130
 #: @@APP@@/party/doctype/party_member/party_member.json:32
 msgid "Party"
@@ -513,10 +568,27 @@ msgstr ""
 msgid "Request"
 msgstr ""
 
+#. Label of the request_hash (Data) field in DocType 'Integration Idempotency
+#. Key'
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:36
+msgid "Request hash"
+msgstr ""
+
+#. Label of the rate_limit (Int) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:65
+msgid "Requests per minute"
+msgstr ""
+
 #. Label of the requires_authorisation (Check) field in DocType 'Classification
 #. Level'
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:57
 msgid "Requires authorisation"
+msgstr ""
+
+#. Label of the response (Long Text) field in DocType 'Integration Idempotency
+#. Key'
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:48
+msgid "Response"
 msgstr ""
 
 #. Label of the restricted_search (Check) field in DocType 'Classification
@@ -528,6 +600,18 @@ msgstr ""
 #. Label of the member_role (Data) field in DocType 'Party Member'
 #: @@APP@@/party/doctype/party_member/party_member.json:40
 msgid "Role in the party"
+msgstr ""
+
+#. Label of the scope (Data) field in DocType 'Integration Client Scope'
+#: @@APP@@/integration/doctype/integration_client_scope/integration_client_scope.json:14
+msgid "Scope"
+msgstr ""
+
+#. Label of the scopes_section (Section Break) field in DocType 'Integration
+#. Client'
+#. Label of the scopes (Table) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:74
+msgid "Scopes"
 msgstr ""
 
 #. Label of the screening_section (Section Break) field in DocType 'Party'
@@ -543,6 +627,11 @@ msgstr ""
 #. Label of the seq (Int) field in DocType 'Audit Event'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:181
 msgid "Sequence number"
+msgstr ""
+
+#. Label of the service_user (Link) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:56
+msgid "Service account"
 msgstr ""
 
 #. Description of the 'Screening' (Section Break) field in DocType 'Party'
@@ -577,6 +666,12 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
+#. Label of the status_code (Int) field in DocType 'Integration Idempotency
+#. Key'
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:42
+msgid "Status code"
+msgstr ""
+
 #. Label of the stream (Link) field in DocType 'Audit Event'
 #. Label of the stream (Data) field in DocType 'Audit Stream'
 #: @@APP@@/audit/doctype/audit_event/audit_event.json:173
@@ -589,6 +684,8 @@ msgstr ""
 #: @@APP@@/audit/doctype/audit_stream/audit_stream.json:47
 #: @@APP@@/classification/doctype/classification_authorisation/classification_authorisation.json:80
 #: @@APP@@/classification/doctype/classification_level/classification_level.json:76
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:97
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:61
 #: @@APP@@/party/doctype/identifier_type/identifier_type.json:46
 #: @@APP@@/party/doctype/party/party.json:134
 #: @@APP@@/party/doctype/party_member/party_member.json:74
@@ -617,13 +714,35 @@ msgstr ""
 msgid "The classification level {level} does not require an authorisation."
 msgstr ""
 
+#. Description of the 'Requests per minute' (Int) field in DocType 'Integration
+#. Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:69
+msgid "The client's own rate limit (SEC-RATE-001, tier integration)."
+msgstr ""
+
 #: @@APP@@/classification/errors.py:27 @@APP@@/party/errors.py:30
 msgid "The end date cannot be before the start date."
+msgstr ""
+
+#. Description of the 'Client name' (Data) field in DocType 'Integration
+#. Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:27
+msgid "The external system, e.g. the supplier's ERP."
+msgstr ""
+
+#. Description of a DocType
+#: @@APP@@/integration/doctype/integration_idempotency_key/integration_idempotency_key.json:5
+msgid "The first result of each integration write sent with an Idempotency-Key, replayed for 24 hours (BE-API-013)."
 msgstr ""
 
 #. Description of the 'Parent party' (Link) field in DocType 'Party'
 #: @@APP@@/party/doctype/party/party.json:62
 msgid "The group or parent organisation."
+msgstr ""
+
+#. Description of the 'Party' (Link) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:46
+msgid "The party the client acts for (BE-API-011)."
 msgstr ""
 
 #: @@APP@@/party/errors.py:37
@@ -636,8 +755,25 @@ msgstr ""
 msgid "The portal's name in the browser tab and the header. Empty: the portal's built-in name."
 msgstr ""
 
+#: @@APP@@/integration/errors.py:19
+msgid "The service account must be a Website User without Desk access."
+msgstr ""
+
+#: @@APP@@/integration/errors.py:22
+msgid "The service account must be a member of this party and of no other."
+msgstr ""
+
 #: @@APP@@/party/errors.py:28
 msgid "The validation pattern is not a valid regular expression."
+msgstr ""
+
+#: @@APP@@/integration/errors.py:31
+msgid "This Idempotency-Key was already used for a different request."
+msgstr ""
+
+#: @@APP@@/integration/errors.py:28
+#, python-brace-format
+msgid "This client is not granted the scope {scope}."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:217
@@ -693,6 +829,10 @@ msgstr ""
 #: @@APP@@/sdk/errors.py:221
 #, python-brace-format
 msgid "Use a value of at most {limit}."
+msgstr ""
+
+#: @@APP@@/integration/errors.py:34
+msgid "Use an Idempotency-Key of at most 200 characters."
 msgstr ""
 
 #: @@APP@@/sdk/errors.py:219
@@ -754,6 +894,11 @@ msgstr ""
 #. Label of the value (Data) field in DocType 'Party Identifier'
 #: @@APP@@/party/doctype/party_identifier/party_identifier.json:26
 msgid "Value"
+msgstr ""
+
+#. Description of the 'Scopes' (Table) field in DocType 'Integration Client'
+#: @@APP@@/integration/doctype/integration_client/integration_client.json:81
+msgid "What the client may read or write: <resource>:read or <resource>:write (BE-API-012)."
 msgstr ""
 
 #. Description of the 'Capability providers' (Section Break) field in DocType
@@ -852,6 +997,11 @@ msgstr ""
 #: @@APP@@/classification/errors.py:30
 #, python-brace-format
 msgid "{level} is below this record's minimum classification, {minimum}."
+msgstr ""
+
+#: @@APP@@/integration/errors.py:25
+#, python-brace-format
+msgid "{scope} is not a scope: use <resource>:read or <resource>:write."
 msgstr ""
 
 #: @@APP@@/party/errors.py:35

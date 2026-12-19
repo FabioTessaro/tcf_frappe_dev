@@ -131,6 +131,46 @@
         "params": {},
         "status": 403
       },
+      "core.integration.idempotency_key_invalid": {
+        "deprecated": false,
+        "message": "Use an Idempotency-Key of at most 200 characters.",
+        "params": {},
+        "status": 422
+      },
+      "core.integration.idempotency_key_reused": {
+        "deprecated": false,
+        "message": "This Idempotency-Key was already used for a different request.",
+        "params": {},
+        "status": 422
+      },
+      "core.integration.scope_invalid": {
+        "deprecated": false,
+        "message": "{scope} is not a scope: use <resource>:read or <resource>:write.",
+        "params": {
+          "scope": "string"
+        },
+        "status": 422
+      },
+      "core.integration.scope_missing": {
+        "deprecated": false,
+        "message": "This client is not granted the scope {scope}.",
+        "params": {
+          "scope": "string"
+        },
+        "status": 403
+      },
+      "core.integration.service_user_not_external": {
+        "deprecated": false,
+        "message": "The service account must be a Website User without Desk access.",
+        "params": {},
+        "status": 422
+      },
+      "core.integration.service_user_party": {
+        "deprecated": false,
+        "message": "The service account must be a member of this party and of no other.",
+        "params": {},
+        "status": 422
+      },
       "core.internal": {
         "deprecated": false,
         "message": "Something went wrong. Try again later.",

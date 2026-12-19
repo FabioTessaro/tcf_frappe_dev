@@ -1,0 +1,118 @@
+"""sdk.pagination: the list query and the permission-aware read (BE-API-031, 034, 035)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.classification.constants import EXPORT_CONTROLLED
+from @@APP@@.sdk.errors import AppError, CoreErrors
+from @@APP@@.sdk.pagination import (
+    ALL_OPERATORS,
+    TEXT_OPERATORS,
+    ListPage,
+    ListQuery,
+    ListSort,
+    ListSpec,
+)
+from @@APP@@.sdk.roles import PARTY_MANAGER
+from @@APP@@.sdk.testing import make_party, make_user
+
+PARTIES = ListSpec(
+    doctype="Party",
+    fields={"id": "name", "title": "party_name", "status": "status"},
+    sortable={"title"},
+    filterable={"title": TEXT_OPERATORS, "status": ALL_OPERATORS},
+    default_sort=[ListSort(field="title", order="asc")],
+    max_rows=50,
+)
+PREFIX = "Pg "
+
+
+def titles(page: ListPage[dict[str, object]]) -> list[object]:
+    return [row["title"] for row in page.items]
+
+
+def query(**data: object) -> ListQuery:
+    data.setdefault("filters", {})
+    filters = data["filters"]
+    assert isinstance(filters, dict)
+    filters.setdefault("title", {"conditions": [{"operator": "startsWith", "value": PREFIX}]})
+    return ListQuery.model_validate(data)
+
+
+class TestPagination(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        existing = frappe.get_all("Party", filters={"party_name": ["like", f"{PREFIX}%"]})
+        if not existing:
+            for title in ("Alpha", "Beta", "Gamma", "Delta", "100% Pure"):
+                make_party(PREFIX + title)
+            make_party(PREFIX + "Hidden", classification=EXPORT_CONTROLLED)
+
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+
+    def test_be_api_034_pages_are_stable_and_counted(self) -> None:
+        first = PARTIES.read(query(rows=2, page=1))
+        second = PARTIES.read(query(rows=2, page=2))
+        self.assertEqual(titles(first), [PREFIX + "100% Pure", PREFIX + "Alpha"])
+        self.assertEqual(titles(second), [PREFIX + "Beta", PREFIX + "Delta"])
+        self.assertEqual((first.total, second.page), (6, 2))
+
+    def test_be_api_034_sort_and_or_conditions(self) -> None:
+        page = PARTIES.read(
+            query(
+                sort=[{"field": "title", "order": "desc"}],
+                filters={
+                    "title": {
+                        "conditions": [
+                            {"operator": "endsWith", "value": "Alpha"},
+                            {"operator": "endsWith", "value": "Beta"},
+                        ],
+                        "join": "or",
+                    }
+                },
+            )
+        )
+        self.assertEqual(titles(page), [PREFIX + "Beta", PREFIX + "Alpha"])
+
+    def test_be_api_034_wildcards_in_values_are_literal(self) -> None:
+        page = PARTIES.read(
+            query(filters={"title": {"conditions": [{"operator": "contains", "value": "0%"}]}})
+        )
+        self.assertEqual(titles(page), [PREFIX + "100% Pure"])
+        none = PARTIES.read(
+            query(filters={"title": {"conditions": [{"operator": "contains", "value": "_"}]}})
+        )
+        self.assertEqual(none.total, 0)
+
+    def test_be_api_034_values_filter(self) -> None:
+        page = PARTIES.read(query(filters={"status": {"values": []}}))
+        self.assertEqual((page.items, page.total), ([], 0))
+
+    def test_be_api_035_undeclared_keys_and_operators_are_refused(self) -> None:
+        bad = [
+            ({"sort": [{"field": "status"}]}, "sort.0.field"),
+            ({"filters": {"owner": {"values": ["x"]}}}, "filters.owner"),
+            (
+                {"filters": {"title": {"conditions": [{"operator": "lastDays", "value": 3}]}}},
+                "filters.title.conditions.0.operator",
+            ),
+            ({"rows": 100}, "rows"),
+        ]
+        for data, field in bad:
+            with self.subTest(field=field), self.assertRaises(AppError) as caught:
+                PARTIES.read(ListQuery.model_validate(data))
+            self.assertEqual(caught.exception.code, CoreErrors.VALIDATION_FAILED)
+            self.assertEqual([f.field for f in caught.exception.fields], [field])
+
+    def test_be_api_035_the_read_is_permission_aware(self) -> None:
+        # Classification: a Party Manager without an authorisation never sees the
+        # export-controlled party, neither in the page nor in the total (DOM-CLS-003).
+        user = make_user("pagination-manager@example.com", roles=[PARTY_MANAGER])
+        frappe.set_user(user)
+        page = PARTIES.read(query(rows=50))
+        self.assertNotIn(PREFIX + "Hidden", titles(page))
+        self.assertEqual(page.total, 5)
+        frappe.set_user("Administrator")
+        self.assertEqual(PARTIES.read(query(rows=50)).total, 6)

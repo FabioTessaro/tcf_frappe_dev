@@ -8,9 +8,17 @@ from frappe.tests import IntegrationTestCase
 from pydantic import BaseModel, Field
 from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
-from @@APP@@.sdk.api import guest_api, portal_api, registry
+from @@APP@@.sdk.api import (
+    guest_api,
+    integration_api,
+    permissions_of,
+    portal_api,
+    registry,
+    request_fields,
+)
 from @@APP@@.sdk.errors import CoreErrors
-from @@APP@@.sdk.testing import make_user
+from @@APP@@.sdk.pagination import ListQuery
+from @@APP@@.sdk.testing import make_party, make_user
 
 
 class EchoIn(BaseModel):
@@ -106,3 +114,43 @@ class TestApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
 
             @portal_api()
             def untyped(a: str) -> None: ...
+
+
+class TestRequestFields(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_api_034_query_strings_carry_lists_and_objects_as_json(self) -> None:
+        fields = request_fields(
+            {"cmd": "x", "page": "2", "sort": '[{"field": "a", "order": "desc"}]'}, ListQuery
+        )
+        query = ListQuery.model_validate(fields)
+        self.assertEqual((query.page, query.sort[0].order), (2, "desc"))
+
+    def test_plain_text_fields_stay_text(self) -> None:
+        self.assertEqual(request_fields({"text": "[note]"}, EchoIn), {"text": "[note]"})
+
+
+class TestIntegrationApi(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_api_012_every_endpoint_declares_a_valid_scope(self) -> None:
+        with self.assertRaises(TypeError):
+
+            @integration_api(version=1, scope="orders")
+            def no_access(data: EchoIn) -> EchoOut:
+                raise NotImplementedError
+
+    def test_be_api_010_a_url_is_served_by_one_function(self) -> None:
+        @integration_api(version=1, scope="t-twice:read", resource="t-twice")
+        def first(data: EchoIn) -> EchoOut:
+            raise NotImplementedError
+
+        with self.assertRaises(TypeError):
+
+            @integration_api(version=1, scope="t-twice:read", resource="t-twice")
+            def second(data: EchoIn) -> EchoOut:
+                raise NotImplementedError
+
+
+class TestPermissionsOf(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_documents_carry_the_user_s_permissions(self) -> None:
+        doc = frappe.get_doc("Party", make_party("Permissions Of"))
+        self.assertTrue(permissions_of(doc).write)
+        visitor = make_user("permissions-of@example.com", website_user=True)
+        self.assertFalse(permissions_of(doc, user=visitor).read)

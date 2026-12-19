@@ -1,0 +1,143 @@
+"""OpenAPI of the integration API (guide 204 BE-API-014, guide 31).
+
+    python -m @@APP@@.sdk.openapi export <app> <folder>
+
+writes `<folder>/v<N>.json` for each version of APP's integration endpoints, from their
+pydantic schemas, deterministically (CT-GEN-004); an app without endpoints gets no file. The
+router serves the same document at `/api/ext/v<N>/openapi.json`, across apps and filtered by
+the caller's scopes.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from @@APP@@.sdk.api import IntegrationRoute, integration_routes
+
+GENERATOR = "@@APP@@.sdk.openapi"
+OPENAPI_VERSION = "3.1.0"
+_ERROR = {"$ref": "#/components/schemas/ErrorEnvelope"}
+_ENVELOPE = {
+    "type": "object",
+    "required": ["error"],
+    "properties": {
+        "error": {
+            "type": "object",
+            "required": ["code", "params", "message", "fields", "trace_id"],
+            "properties": {
+                "code": {"type": "string"},
+                "params": {"type": "object"},
+                "message": {"type": "string"},
+                "fields": {"type": "array", "items": {"type": "object"}},
+                "trace_id": {"type": "string"},
+            },
+        }
+    },
+}
+
+
+def document(routes: Iterable[IntegrationRoute], version: int, *, title: str) -> dict[str, Any]:
+    """The OpenAPI document of ROUTES of VERSION."""
+    schemas: dict[str, Any] = {"ErrorEnvelope": _ENVELOPE}
+    paths: dict[str, Any] = {}
+    for route in sorted(routes, key=lambda r: (r.url, r.http_method)):
+        if route.version != version:
+            continue
+        operation: dict[str, Any] = {
+            "operationId": f"{route.app}.{route.resource}.{route.http_method.lower()}",
+            "x-scope": route.scope,
+            "security": [{"apiKey": [route.scope]}],
+            "responses": {
+                "200": _body(route.output, schemas) or {"description": "Done"},
+                "default": {
+                    "description": "An error envelope (guide 30)",
+                    "content": {"application/json": {"schema": _ERROR}},
+                },
+            },
+        }
+        if route.write:
+            operation["parameters"] = [
+                {
+                    "name": "Idempotency-Key",
+                    "in": "header",
+                    "required": False,
+                    "schema": {"type": "string", "maxLength": 200},
+                    "description": "Repeated within 24 hours: the first result (BE-API-013)",
+                }
+            ]
+            if route.input is not None:
+                operation["requestBody"] = {"required": True, **_body(route.input, schemas)}
+        elif route.input is not None:
+            operation["parameters"] = _query(route.input, schemas)
+        paths.setdefault(route.url, {})[route.http_method.lower()] = operation
+    return {
+        "openapi": OPENAPI_VERSION,
+        "info": {"title": title, "version": f"v{version}"},
+        "paths": paths,
+        "components": {
+            "schemas": dict(sorted(schemas.items())),
+            "securitySchemes": {
+                "apiKey": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "Authorization",
+                    "description": "`token <api key>:<api secret>` of the client's service account",
+                }
+            },
+        },
+    }
+
+
+def _schema(model: type[BaseModel], schemas: dict[str, Any], mode: str) -> dict[str, Any]:
+    schema = model.model_json_schema(mode=mode, ref_template="#/components/schemas/{model}")  # type: ignore[arg-type]
+    schemas.update(schema.pop("$defs", {}))
+    schemas[model.__name__] = schema
+    return {"$ref": f"#/components/schemas/{model.__name__}"}
+
+
+def _body(model: type[BaseModel] | None, schemas: dict[str, Any]) -> dict[str, Any]:
+    if model is None:
+        return {}
+    ref = _schema(model, schemas, "serialization")
+    return {"description": model.__name__, "content": {"application/json": {"schema": ref}}}
+
+
+def _query(model: type[BaseModel], schemas: dict[str, Any]) -> list[dict[str, Any]]:
+    schema = model.model_json_schema(mode="validation", ref_template="#/components/schemas/{model}")
+    schemas.update(schema.pop("$defs", {}))
+    required = set(schema.get("required", []))
+    return [
+        {"name": name, "in": "query", "required": name in required, "schema": spec}
+        for name, spec in sorted(schema.get("properties", {}).items())
+    ]
+
+
+def export(app: str, folder: Path) -> list[Path]:
+    """Write APP's documents into FOLDER; return the files written."""
+    from @@APP@@.sdk.contracts import _import_api_modules, _is_test
+
+    _import_api_modules(app)
+    routes = [r for r in integration_routes.values() if r.app == app and not _is_test(r.path)]
+    written = []
+    for version in sorted({r.version for r in routes}):
+        folder.mkdir(parents=True, exist_ok=True)
+        doc = document(routes, version, title=f"{app} integration API")
+        doc["info"]["x-generated"] = f"GENERATED — do not edit; generator: {GENERATOR}"
+        out = folder / f"v{version}.json"
+        out.write_text(json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        written.append(out)
+    return written
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1] != "export":
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+    for path in export(sys.argv[2], Path(sys.argv[3])):
+        print(path)

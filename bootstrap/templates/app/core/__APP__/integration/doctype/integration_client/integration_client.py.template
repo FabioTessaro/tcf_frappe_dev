@@ -1,0 +1,37 @@
+"""Integration Client: an external system and its service account (guide 204, BE-API-011)."""
+
+import re
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.integration.errors import IntegrationErrors
+
+_SCOPE = re.compile(r"^[a-z][a-z0-9-]*:(read|write)$")
+
+
+class IntegrationClient(Document):  # type: ignore[misc]  # Frappe is untyped
+    def validate(self) -> None:
+        rows: list[Document] = list(self.get("scopes"))
+        seen: set[str] = set()
+        kept = []
+        for row in rows:
+            row.scope = (row.scope or "").strip()
+            if not _SCOPE.match(row.scope):
+                raise IntegrationErrors.SCOPE_INVALID(scope=row.scope)
+            if row.scope not in seen:
+                seen.add(row.scope)
+                kept.append(row)
+        self.set("scopes", kept)
+        self._check_service_user()
+
+    def _check_service_user(self) -> None:
+        user_type = frappe.db.get_value("User", self.service_user, "user_type")
+        if user_type != "Website User":
+            raise IntegrationErrors.SERVICE_USER_NOT_EXTERNAL()
+        # perm-bypass: the service account's memberships decide whether it may act for the party.
+        parties = set(
+            frappe.get_all("Party Member", filters={"user": self.service_user}, pluck="party")
+        )
+        if parties != {self.party}:
+            raise IntegrationErrors.SERVICE_USER_PARTY()

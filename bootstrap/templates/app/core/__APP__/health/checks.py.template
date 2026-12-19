@@ -1,0 +1,111 @@
+"""Health checks (guide 306, SEC-OBS-007): web, workers, scheduler, socket.io, database, Redis.
+
+`run()` answers each check with `ok` and, when it fails, a short reason; the deploy smoke test
+(DEL-CD step 7) and monitors use it through `bench --site <site> core-health` or
+`/api/ext/health` with the site's token. The object store, antivirus and search checks come
+with their services.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from typing import Any
+
+import frappe
+import requests  # type: ignore[import-untyped]  # requests comes with Frappe
+from frappe.utils.background_jobs import get_redis_conn, get_workers
+from frappe.utils.scheduler import is_scheduler_inactive
+
+from @@APP@@.health.constants import (
+    HEARTBEAT_KEY,
+    HEARTBEAT_MAX_AGE_SECONDS,
+    PROBE_TIMEOUT_SECONDS,
+    SOCKETIO_URL_CONFIG,
+    WEB_URL_CONFIG,
+)
+
+Result = dict[str, Any]
+
+
+def run(*, web: bool = True) -> dict[str, Result]:
+    """Every check by name. WEB=False when the web server is the one answering."""
+    checks: dict[str, Callable[[], None]] = {
+        "database": database,
+        "redis_cache": redis_cache,
+        "redis_queue": redis_queue,
+        "workers": workers,
+        "scheduler": scheduler,
+        "socketio": socketio,
+    }
+    if web:
+        checks = {"web": web_server, **checks}
+    results: dict[str, Result] = {}
+    for name, check in checks.items():
+        try:
+            check()
+            results[name] = {"ok": True}
+        except Exception as exc:  # a failing check is a result, not an error
+            results[name] = {"ok": False, "reason": str(exc)[:200] or type(exc).__name__}
+    return results
+
+
+def healthy(results: dict[str, Result]) -> bool:
+    return all(result["ok"] for result in results.values())
+
+
+def heartbeat() -> None:
+    """Scheduled every tick (`all`): it runs only when the scheduler enqueues it and a worker
+    runs it, so a recent beat proves both."""
+    frappe.cache.set_value(HEARTBEAT_KEY, time.time())
+
+
+def database() -> None:
+    # perm-bypass: a constant query, nothing is read.
+    frappe.db.sql("select 1")
+
+
+def redis_cache() -> None:
+    if not frappe.cache.ping():
+        raise RuntimeError("no answer")
+
+
+def redis_queue() -> None:
+    if not get_redis_conn().ping():
+        raise RuntimeError("no answer")
+
+
+def workers() -> None:
+    if not get_workers():
+        raise RuntimeError("no worker is running")
+
+
+def scheduler() -> None:
+    if is_scheduler_inactive(verbose=False):
+        raise RuntimeError("the scheduler is disabled or paused")
+    beat = frappe.cache.get_value(HEARTBEAT_KEY)
+    if beat is None or time.time() - float(beat) > HEARTBEAT_MAX_AGE_SECONDS:
+        raise RuntimeError("no scheduled job ran recently")
+
+
+def web_server() -> None:
+    conf = frappe.local.conf
+    url = conf.get(WEB_URL_CONFIG) or f"http://127.0.0.1:{conf.get('webserver_port', 8000)}"
+    response = requests.get(
+        f"{url}/api/method/ping",
+        headers={"Host": frappe.local.site},
+        timeout=PROBE_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+
+
+def socketio() -> None:
+    conf = frappe.local.conf
+    url = conf.get(SOCKETIO_URL_CONFIG) or f"http://127.0.0.1:{conf.get('socketio_port', 9000)}"
+    # The engine.io handshake: answered by the server whatever the site's namespace.
+    response = requests.get(
+        f"{url}/socket.io/",
+        params={"EIO": "4", "transport": "polling"},
+        timeout=PROBE_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()

@@ -6,6 +6,9 @@
     @portal_api(write=True)
     def submit_leave_request(data: LeaveRequestIn) -> LeaveRequestOut: ...
 
+    @integration_api(version=1, scope="leave-requests:read")   # <feature>/integration/v1.py
+    def leave_requests(data: LeaveRequestQuery) -> LeaveRequestPage: ...
+
 Each decorator applies `frappe.whitelist` itself (BE-SDK-002) and:
 - requires a session (portal) or allows guests (guest; BE-API-020, BE-API-022);
 - checks the roles (UX checks in the portal are never security, SEC-MOD-005);
@@ -15,11 +18,17 @@ Each decorator applies `frappe.whitelist` itself (BE-SDK-002) and:
 - checks that the result is the declared output model and returns it as JSON;
 - turns every failure into the error envelope with a catalog code (CT-ERR-001), after
   rolling the transaction back.
+
+`integration_api` only registers its function: core's router serves it at
+`/api/ext/v<N>/<app>/<resource>` (BE-API-010) and applies the client's authentication, scope,
+rate limit and `Idempotency-Key` there (`<core-app>/integration/router.py`).
 """
 
 from __future__ import annotations
 
 import inspect
+import json
+import re
 import warnings
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -33,7 +42,7 @@ from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werk
 from @@APP@@.sdk.errors import CoreErrors, from_exception
 
 Tier = Literal["default", "write", "expensive", "guest"]
-Surface = Literal["portal", "guest"]
+Surface = Literal["portal", "guest", "integration"]
 
 RATE_WINDOW_SECONDS = 60
 
@@ -57,6 +66,38 @@ class ApiContract:
 # Dotted path → contract of every method declared through these decorators.
 contracts: dict[str, ApiContract] = {}
 
+_RESOURCE = re.compile(r"^[a-z][a-z0-9-]*$")
+_SCOPE = re.compile(r"^[a-z][a-z0-9-]*:(read|write)$")
+
+
+@dataclass(frozen=True)
+class IntegrationRoute:
+    """One integration endpoint (BE-API-010): its public URL's parts, its scope (BE-API-012)
+    and the function the router calls."""
+
+    version: int
+    app: str
+    resource: str
+    write: bool
+    scope: str
+    expensive: bool
+    path: str
+    fn: Callable[..., Any]
+    input: type[BaseModel] | None
+    output: type[BaseModel] | None
+
+    @property
+    def url(self) -> str:
+        return f"/api/ext/v{self.version}/{self.app}/{self.resource}"
+
+    @property
+    def http_method(self) -> Literal["GET", "POST"]:
+        return "POST" if self.write else "GET"
+
+
+# (version, app, resource, HTTP method) → route of every integration endpoint imported so far.
+integration_routes: dict[tuple[int, str, str, str], IntegrationRoute] = {}
+
 
 def portal_api(
     *,
@@ -73,6 +114,58 @@ def portal_api(
     """
     tier: Tier = rate or ("write" if write else "default")
     return _decorator("portal", frozenset(roles), write, tier, deprecated_since)
+
+
+def integration_api(
+    *,
+    version: int,
+    scope: str,
+    resource: str | None = None,
+    write: bool = False,
+    rate: Literal["integration", "expensive"] = "integration",
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """An integration endpoint (BE-API-010) in `<feature>/integration/v<VERSION>.py`, served
+    at `/api/ext/v<VERSION>/<app>/<RESOURCE>` (default: the function's name, with hyphens):
+    GET for reads, POST for writes (WRITE). Only clients granted SCOPE (`<resource>:read` or
+    `:write`, BE-API-012) reach it. RATE: the client's own limit (`integration`, SEC-RATE-001)
+    or, besides it, the `expensive` tier. The URL is the contract: the function may move.
+    """
+    if not _SCOPE.match(scope):
+        raise TypeError(f"scope {scope!r}: use <resource>:read or <resource>:write (BE-API-012)")
+
+    def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
+        path = f"{fn.__module__}.{fn.__qualname__}"
+        name = resource or fn.__name__.replace("_", "-")
+        if not _RESOURCE.match(name):
+            raise TypeError(f"{path}: resource {name!r} is not a URL segment (BE-API-010)")
+        input_name, input_model, output_model = _signature(fn, path)
+        del input_name
+        app = fn.__module__.split(".", 1)[0]
+        route = IntegrationRoute(
+            version,
+            app,
+            name,
+            write,
+            scope,
+            rate == "expensive",
+            path,
+            fn,
+            input_model,
+            output_model,
+        )
+        key = (version, app, name, route.http_method)
+        existing = integration_routes.get(key)
+        if existing is not None and existing.path != path:
+            raise TypeError(f"{route.url} is served by {existing.path} and {path} (BE-API-010)")
+        integration_routes[key] = route
+        registry[path] = "integration"
+        contracts[path] = ApiContract(
+            "integration", (route.http_method,), input_model, output_model, None
+        )
+        fn.platform_api = "integration"  # type: ignore[attr-defined]  # read by the contract tests
+        return fn
+
+    return decorate
 
 
 def guest_api(
@@ -94,7 +187,7 @@ def _decorator(
         path = f"{fn.__module__}.{fn.__qualname__}"
         input_name, input_model, output_model = _signature(fn, path)
         limited = rate_limit(
-            limit=lambda: _limit(tier),
+            limit=lambda: tier_limit(tier),
             seconds=RATE_WINDOW_SECONDS,
             ip_based=surface == "guest",
             user_based=surface != "guest",
@@ -113,7 +206,9 @@ def _decorator(
                     )
                 args = {}
                 if input_model is not None:
-                    args[input_name] = input_model.model_validate(_fields(kwargs))
+                    args[input_name] = input_model.model_validate(
+                        request_fields(kwargs, input_model)
+                    )
                 result = limited(**args)
                 return _output(result, output_model, path)
             except Exception as exc:  # every failure becomes an envelope (CT-ERR-001)
@@ -160,9 +255,24 @@ def _signature(
     return (params[0], hints[params[0]], output_model) if params else ("", None, output_model)
 
 
-def _fields(kwargs: dict[str, Any]) -> dict[str, Any]:
+def request_fields(kwargs: dict[str, Any], model: type[BaseModel] | None) -> dict[str, Any]:
+    """The request's fields for MODEL. A query string carries lists and objects as JSON (the
+    portal's client and integration clients send them so): they are decoded for every field
+    the model does not declare as plain text."""
     # Frappe adds the method name to the request's fields.
-    return {k: v for k, v in kwargs.items() if k != "cmd"}
+    fields = {k: v for k, v in kwargs.items() if k != "cmd"}
+    declared = model.model_fields if model is not None else {}
+    for key, value in fields.items():
+        info = declared.get(key)
+        if not isinstance(value, str) or value[:1] not in "[{" or info is None:
+            continue
+        if info.annotation is str:
+            continue
+        try:
+            fields[key] = json.loads(value)
+        except ValueError:
+            pass  # left as it is: validation names the field
+    return fields
 
 
 def _check_session(roles: frozenset[str]) -> None:
@@ -172,7 +282,8 @@ def _check_session(roles: frozenset[str]) -> None:
         raise CoreErrors.FORBIDDEN()
 
 
-def _limit(tier: Tier) -> int:
+def tier_limit(tier: Tier) -> int:
+    """Requests per minute of TIER, from Core Settings (guide 307)."""
     from @@APP@@.interface.settings import settings  # the sdk is imported by settings' module
 
     limit: int = getattr(settings(), f"rate_limit_{tier}")
@@ -196,3 +307,30 @@ def _failure(exc: Exception) -> Response:
     # Messages queued with msgprint would reach no one: the envelope replaces Frappe's response.
     frappe.local.message_log = []
     return error.response()
+
+
+class DocPermissions(BaseModel):
+    """What the user may do with one document: sent with it so the portal can show or hide
+    actions (`shared/frappe/permissions.ts`, UX only; every request is checked again)."""
+
+    read: bool = False
+    write: bool = False
+    create: bool = False
+    delete: bool = False
+    submit: bool = False
+    cancel: bool = False
+    amend: bool = False
+    print: bool = False
+    email: bool = False
+    share: bool = False
+
+
+def permissions_of(doc: Any, user: str | None = None) -> DocPermissions:
+    """DOC's permissions for USER (default: the session's), with every permission hook
+    (party scope, classification) applied."""
+    return DocPermissions(
+        **{
+            ptype: bool(frappe.has_permission(doc.doctype, ptype, doc, user=user))
+            for ptype in DocPermissions.model_fields
+        }
+    )

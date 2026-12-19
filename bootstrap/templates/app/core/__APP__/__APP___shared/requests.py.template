@@ -1,7 +1,8 @@
 """Request hooks of the core app (ADR 0005): trace ids, the request guard, response headers.
 
-- `before_request`: takes the client's `X-Trace-Id` or creates one (SYS-LIFE-001), then the
-  request guard (SEC-MOD-020) and the Desk gate (SYS-ACC-008).
+- `before_request`: takes the client's `X-Trace-Id` or creates one (SYS-LIFE-001), answers the
+  health URL (SEC-OBS-007), hands integration URLs to the router (BE-API-010), then the request
+  guard (SEC-MOD-020) and the Desk gate (SYS-ACC-008).
 - `guard` also runs as an auth hook: Frappe authenticates API keys and tokens after the
   before_request hooks, so service accounts are only known there.
 - `after_request`: `X-Trace-Id`, `X-Build-Id` (CT-BOOT-003) and the security headers
@@ -25,6 +26,9 @@ from werkzeug.utils import redirect  # type: ignore[import-not-found]  # werkzeu
 from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
 from @@APP@@.audit.denials import record_denial
+from @@APP@@.health import endpoint as health
+from @@APP@@.integration import router
+from @@APP@@.integration.constants import EXT_PREFIX
 from @@APP@@.sdk.api import registry
 from @@APP@@.sdk.boot import build_id
 from @@APP@@.sdk.errors import AppError, CoreErrors
@@ -69,12 +73,15 @@ PORTAL_CSP = "; ".join(
 def before_request() -> None:
     request = frappe.local.request
     set_trace_id(request.headers.get(TRACE_HEADER))
+    health.answer()
+    router.route()
     guard()
     desk_gate()
 
 
 def guard() -> None:
-    """External users reach only the portal API and the auth endpoints (SEC-MOD-020).
+    """External users reach only the portal API and the auth endpoints; integration service
+    accounts only the integration API (SEC-MOD-020).
 
     Pages (the portal, the website, files) check permissions themselves; the guard closes
     Frappe's generic API: `/api/resource`, `/api/v2/document`, arbitrary methods.
@@ -85,6 +92,13 @@ def guard() -> None:
     if frappe.get_cached_value("User", user, "user_type") != "Website User":
         return
     request = frappe.local.request
+    integration = request.path.startswith(EXT_PREFIX)
+    if router.is_service_account(user):
+        if integration:
+            return
+        raise Forbidden(response=CoreErrors.FORBIDDEN().response())
+    if integration:
+        raise Forbidden(response=CoreErrors.FORBIDDEN().response())
     method = _method(request)
     if method is None and not request.path.startswith("/api/"):
         return
@@ -128,7 +142,9 @@ def after_request(response: Response, request: Request) -> None:
     else:
         # Desk and the website keep Frappe's pages; only framing by other sites is closed.
         headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
-    if request.headers.get(TRACE_HEADER) and request.path.startswith("/api/"):
+    if (request.headers.get(TRACE_HEADER) and request.path.startswith("/api/")) or (
+        request.path.startswith(EXT_PREFIX)
+    ):
         _envelope(response)
     if response.status_code == 403:
         record_denial(request.path, request.method)
@@ -150,7 +166,7 @@ def _declared(method: str) -> bool:
             frappe.get_attr(method)  # imports its module, which registers its methods
         except Exception:  # an unknown method is not declared
             return False
-    return method in registry
+    return registry.get(method) in ("portal", "guest")
 
 
 def _envelope(response: Response) -> None:

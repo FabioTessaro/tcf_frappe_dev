@@ -1,8 +1,6 @@
 """Request hooks: trace id, request guard, response headers, envelope (ADR 0005)."""
 
 import json
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
 
@@ -12,28 +10,14 @@ from werkzeug.exceptions import (  # type: ignore[import-not-found]  # werkzeug 
     Forbidden,
     HTTPException,
 )
-from werkzeug.test import EnvironBuilder  # type: ignore[import-not-found]  # werkzeug comes with Frappe
-from werkzeug.wrappers import Request, Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
+from @@APP@@.sdk.testing import fake_request as request
 from @@APP@@.sdk.testing import make_user
 from @@APP@@.@@APP@@_shared import requests
 
 # A method declared with portal_api (registered when its module is imported).
 PORTAL_METHOD = "@@APP@@.sdk.test_api.echo"
-
-
-@contextmanager
-def request(path: str, headers: dict[str, str] | None = None, **form: Any) -> Iterator[Request]:
-    previous = getattr(frappe.local, "request", None)
-    previous_form = frappe.local.form_dict
-    req = Request(EnvironBuilder(path=path, headers=headers or {}).get_environ())
-    frappe.local.request = req
-    frappe.local.form_dict = frappe._dict(form)
-    try:
-        yield req
-    finally:
-        frappe.local.request = previous
-        frappe.local.form_dict = previous_form
 
 
 class TestRequests(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped

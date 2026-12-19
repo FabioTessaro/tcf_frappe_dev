@@ -1,0 +1,11 @@
+// GENERATED — do not edit; source: @@APP@@/sdk/roles.py; generator: @@APP@@.sdk.roles_export
+
+/** Role names of the backend's constants: compare and declare roles with these. */
+export const roles = {
+  /** Read-only access to the audit trail, without System Manager rights (SEC-AUD-011). */
+  AUDITOR: "Auditor",
+  /** Manages parties, their types, identifiers and members in Desk (guide 21). */
+  PARTY_MANAGER: "Party Manager",
+} as const;
+
+export type RoleName = (typeof roles)[keyof typeof roles];

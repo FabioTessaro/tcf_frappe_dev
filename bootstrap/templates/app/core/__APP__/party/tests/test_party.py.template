@@ -151,5 +151,5 @@ class TestPartyMember(IntegrationTestCase):  # type: ignore[misc]  # Frappe is u
         frappe.delete_doc("Party Member", member)
         self.assertEqual(
             audit_events("Party Member", member),
-            [("changed", "configuration"), ("deleted", "configuration")],
+            [("created", "configuration"), ("deleted", "configuration")],
         )

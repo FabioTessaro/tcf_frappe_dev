@@ -1,0 +1,336 @@
+"""The integration API's router (guide 204, BE-API-010…014, SEC-MOD-020).
+
+Public URLs are `/api/ext/v<N>/<app>/<resource>`; the functions behind them are declared with
+`sdk.api.integration_api` and may move between modules. A request goes:
+
+1. `route()` (a before_request hook) sees an `/api/ext/` URL, notes it and hands the request
+   to Frappe's API as a call of `dispatch`, so Frappe authenticates the API key, runs it in a
+   transaction and commits it as for any other method;
+2. the request guard lets a service account reach only these URLs (SEC-MOD-020);
+3. `dispatch` checks the caller is an enabled client's service account, authenticated by its
+   API key (BE-API-011), applies the client's rate limit (SEC-RATE-001) and scope (BE-API-012),
+   replays a repeated `Idempotency-Key` (BE-API-013), validates the input, calls the endpoint
+   and answers with its output, or with the error envelope (CT-ERR-001).
+
+`/api/ext/v<N>/openapi.json` answers the version's OpenAPI document with the endpoints the
+caller's scopes reach (BE-API-014).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import re
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import frappe
+from frappe.rate_limiter import rate_limit
+from frappe.utils import now_datetime
+from werkzeug.wrappers import Response  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.audit import service
+from @@APP@@.integration.constants import (
+    DISPATCH_METHOD,
+    EXT_PREFIX,
+    IDEMPOTENCY_HEADER,
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_WINDOW_HOURS,
+    KEY_USE_WINDOW_SECONDS,
+    OPENAPI_RESOURCE,
+)
+from @@APP@@.integration.errors import IntegrationErrors
+from @@APP@@.sdk import openapi
+from @@APP@@.sdk.api import (
+    RATE_WINDOW_SECONDS,
+    IntegrationRoute,
+    integration_routes,
+    request_fields,
+    tier_limit,
+)
+from @@APP@@.sdk.errors import CoreErrors, from_exception
+
+_URL = re.compile(
+    r"^/api/ext/v(?P<version>[1-9][0-9]*)/(?:(?P<app>[a-z][a-z0-9_]*)/)?(?P<resource>[a-z][a-z0-9.-]*)/?$"
+)
+
+
+@dataclass(frozen=True)
+class ExtRequest:
+    """The integration URL a request asked for."""
+
+    version: int
+    app: str | None
+    resource: str
+
+
+@dataclass(frozen=True)
+class Client:
+    name: str
+    party: str
+    rate_limit: int
+    scopes: frozenset[str]
+
+
+# --- before_request ------------------------------------------------------------------------
+
+
+def route() -> None:
+    """Hand an `/api/ext/` request to `dispatch` (see the module docstring)."""
+    request = frappe.local.request
+    if not request.path.startswith(EXT_PREFIX):
+        return
+    match = _URL.match(request.path)
+    frappe.local.ext_request = (
+        ExtRequest(int(match["version"]), match["app"], match["resource"]) if match else None
+    )
+    # Frappe's API routes by the environ's path; the request keeps its public path (the guard,
+    # the audit channel and the logs read that one).
+    request.environ["PATH_INFO"] = f"/api/method/{DISPATCH_METHOD}"
+
+
+def is_ext_request() -> bool:
+    return getattr(frappe.local, "ext_request", None) is not None
+
+
+# --- clients -------------------------------------------------------------------------------
+
+
+def client_of(user: str) -> Client | None:
+    """The enabled integration client whose service account USER is, or None."""
+    # perm-bypass: the router reads the caller's client record to authenticate it.
+    row = frappe.db.get_value(
+        "Integration Client",
+        {"service_user": user, "enabled": 1},
+        ["name", "party", "rate_limit"],
+        as_dict=True,
+    )
+    if not row:
+        return None
+    # perm-bypass: as above.
+    scopes = frappe.get_all(
+        "Integration Client Scope",
+        filters={"parent": row.name, "parenttype": "Integration Client"},
+        pluck="scope",
+    )
+    return Client(row.name, row.party, int(row.rate_limit or 0), frozenset(scopes))
+
+
+def is_service_account(user: str) -> bool:
+    """Whether USER is an integration client's service account (enabled or not)."""
+    # perm-bypass: the request guard checks every caller.
+    return bool(frappe.db.exists("Integration Client", {"service_user": user}))
+
+
+def _authenticated_by_key() -> bool:
+    header = frappe.get_request_header("Authorization") or ""
+    return header.lower().startswith(("token ", "basic "))
+
+
+# --- dispatch ------------------------------------------------------------------------------
+
+
+@frappe.whitelist(methods=["GET", "POST"])  # type: ignore[untyped-decorator]  # Frappe is untyped
+def dispatch(**kwargs: Any) -> Response:
+    """Serve the integration URL `route()` noted (see the module docstring)."""
+    try:
+        ext = getattr(frappe.local, "ext_request", None)
+        if ext is None:
+            raise CoreErrors.NOT_FOUND()  # only through its public URL
+        client = client_of(frappe.session.user)
+        if client is None or not _authenticated_by_key():
+            raise CoreErrors.FORBIDDEN()
+        _rate_limited(client)
+        if ext.app is None and ext.resource == OPENAPI_RESOURCE:
+            return _json(_openapi(ext.version, client))
+        found = _find(ext)
+        if found.scope not in client.scopes:
+            raise IntegrationErrors.SCOPE_MISSING(scope=found.scope)
+        if found.expensive:
+            _expensive(found)
+        _audit_key_use(client, found)
+        return _call(found, client, request_fields(kwargs, found.input))
+    except Exception as exc:  # every failure becomes an envelope (CT-ERR-001)
+        frappe.db.rollback()
+        frappe.local.message_log = []
+        return from_exception(exc).response()
+
+
+# The router is the integration surface's one whitelisted method (contract test `whitelist`).
+dispatch.platform_api = "integration"
+
+
+def _rate_limited(client: Client) -> None:
+    @rate_limit(  # type: ignore[untyped-decorator]  # Frappe is untyped
+        limit=lambda: client.rate_limit,
+        seconds=RATE_WINDOW_SECONDS,
+        user_based=True,
+        endpoint="integration",
+    )
+    def check() -> None:
+        return None
+
+    check()
+
+
+def _expensive(found: IntegrationRoute) -> None:
+    @rate_limit(  # type: ignore[untyped-decorator]  # Frappe is untyped
+        limit=lambda: tier_limit("expensive"),
+        seconds=RATE_WINDOW_SECONDS,
+        user_based=True,
+        endpoint=found.path,
+    )
+    def check() -> None:
+        return None
+
+    check()
+
+
+def _find(ext: ExtRequest) -> IntegrationRoute:
+    method = frappe.local.request.method
+    if ext.app is None or ext.app not in frappe.get_installed_apps():
+        raise CoreErrors.NOT_FOUND()
+    load(ext.app)
+    found = integration_routes.get((ext.version, ext.app, ext.resource, method))
+    if found is None:
+        raise CoreErrors.NOT_FOUND()
+    return found
+
+
+def _call(found: IntegrationRoute, client: Client, fields: dict[str, Any]) -> Response:
+    key = frappe.get_request_header(IDEMPOTENCY_HEADER) if found.write else None
+    if key is not None:
+        replay = _replay(client, key, found, fields)
+        if replay is not None:
+            return replay
+    args = [] if found.input is None else [found.input.model_validate(fields)]
+    result = found.fn(*args)
+    if found.output is None:
+        if result is not None:
+            raise TypeError(f"{found.path} returned a value but declares no output model")
+        body: Any = None
+    elif isinstance(result, found.output):
+        body = result.model_dump(mode="json")
+    else:
+        raise TypeError(
+            f"{found.path} returned {type(result).__name__}, not {found.output.__name__}"
+        )
+    if key is not None:
+        _remember(client, key, found, fields, body)
+    return _json(body)
+
+
+def _json(body: Any, status: int = 200) -> Response:
+    return Response(json.dumps(body, default=str), status=status, mimetype="application/json")
+
+
+# --- idempotency (BE-API-013) --------------------------------------------------------------
+
+
+def _key_name(client: Client, key: str) -> str:
+    return hashlib.sha256(f"{client.name}\n{key}".encode()).hexdigest()
+
+
+def _request_hash(found: IntegrationRoute, fields: dict[str, Any]) -> str:
+    payload = json.dumps([found.url, found.http_method, fields], sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _replay(
+    client: Client, key: str, found: IntegrationRoute, fields: dict[str, Any]
+) -> Response | None:
+    if not key.strip() or len(key) > IDEMPOTENCY_KEY_MAX_LENGTH:
+        raise IntegrationErrors.IDEMPOTENCY_KEY_INVALID()
+    name = _key_name(client, key)
+    # perm-bypass: the router's own replay cache.
+    row = frappe.db.get_value(
+        "Integration Idempotency Key",
+        name,
+        ["request_hash", "status_code", "response", "creation"],
+        as_dict=True,
+    )
+    if row is None:
+        return None
+    if row.creation < now_datetime() - timedelta(hours=IDEMPOTENCY_WINDOW_HOURS):
+        frappe.delete_doc(
+            "Integration Idempotency Key", name, ignore_permissions=True
+        )  # perm-bypass: expired
+        return None
+    if row.request_hash != _request_hash(found, fields):
+        raise IntegrationErrors.IDEMPOTENCY_KEY_REUSED()
+    return Response(row.response, status=row.status_code, mimetype="application/json")
+
+
+def _remember(
+    client: Client, key: str, found: IntegrationRoute, fields: dict[str, Any], body: Any
+) -> None:
+    doc = frappe.get_doc(
+        {
+            "doctype": "Integration Idempotency Key",
+            "client": client.name,
+            "idempotency_key": key,
+            "request_hash": _request_hash(found, fields),
+            "status_code": 200,
+            "response": json.dumps(body, default=str),
+        }
+    )
+    doc.name = _key_name(client, key)
+    # perm-bypass: written in the transaction of the write it replays; a concurrent repeat
+    # fails here on the duplicate name and is rolled back (core.conflict).
+    doc.db_insert()
+
+
+def purge_idempotency_keys() -> None:
+    """Daily: forget keys older than the replay window (BE-API-013)."""
+    cutoff = now_datetime() - timedelta(hours=IDEMPOTENCY_WINDOW_HOURS)
+    # perm-bypass: the router's own replay cache.
+    frappe.db.delete("Integration Idempotency Key", {"creation": ["<", cutoff]})
+
+
+# --- audit (SEC-AUD-001) -------------------------------------------------------------------
+
+
+def _audit_key_use(client: Client, found: IntegrationRoute) -> None:
+    """Record the client's API key use, once per resource and window: in the transaction of
+    the call, and remembered only once it commits."""
+    marker = f"@@APP@@:integration:key_used:{client.name}:{found.http_method}:{found.url}"
+    if frappe.cache.get_value(marker):
+        return
+    service.record(
+        "api_key_used",
+        category="security",
+        data={"client": client.name, "url": found.url, "method": found.http_method},
+    )
+    frappe.db.after_commit.add(
+        lambda: frappe.cache.set_value(marker, 1, expires_in_sec=KEY_USE_WINDOW_SECONDS)
+    )
+
+
+# --- endpoints and OpenAPI -----------------------------------------------------------------
+
+
+def load(app: str) -> None:
+    """Import APP's integration modules (`<feature>/integration/v<N>.py`), which register their
+    endpoints."""
+    root = Path(importlib.import_module(app).__file__ or "").parent
+    for path in sorted(root.glob("*/integration/v*.py")):
+        if re.fullmatch(r"v[1-9][0-9]*\.py", path.name):
+            importlib.import_module(".".join(path.relative_to(root.parent).with_suffix("").parts))
+
+
+def _openapi(version: int, client: Client) -> dict[str, Any]:
+    for app in frappe.get_installed_apps():
+        load(app)
+    routes = [
+        r
+        for r in integration_routes.values()
+        if r.version == version
+        and r.scope in client.scopes
+        and r.app in frappe.get_installed_apps()
+    ]
+    if not routes:
+        raise CoreErrors.NOT_FOUND()
+    return openapi.document(routes, version, title="Integration API")

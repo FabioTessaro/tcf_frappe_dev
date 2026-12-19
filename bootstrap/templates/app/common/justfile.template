@@ -96,15 +96,24 @@ generate: (_fe "generate")
     # Error catalog: catalog JSON, code union and portal messages (guide 31, CT-ERR-008).
     out="{{ root }}/frontend/src/shared/frappe/generated"
     PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.errors_export {{ app }} "$out"
+    # Role constants for the portal (guide 31, CT-GEN-001).
+    roles="{{ root }}/frontend/src/shared/constants/roles.ts"
+    PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.roles_export {{ app }} "$roles"
     # API types of each feature's schemas.py (guide 31, FE-STR-008).
     types=$(PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.schemas_export {{ app }} "{{ root }}/frontend")
+    # The integration API's OpenAPI documents, one per version (guide 31, BE-API-014); none
+    # without integration endpoints.
+    PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.openapi export {{ app }} "{{ root }}/docs/openapi" >/dev/null
     # The app's API contract, compared with the last release by api-diff (BE-API-032).
     PYTHONPATH="{{ root }}" "{{ bench }}/env/bin/python" -m @@APP@@.sdk.contracts export {{ app }} "{{ root }}/contracts.json"
     # The checkout's own Prettier: outside a development bench apps/{{ app }} is, until
     # the end of this recipe, the copy above, made without node_modules.
-    "{{ root }}/frontend/node_modules/.bin/prettier" --log-level warn --write "$out" $types "{{ root }}/contracts.json"
+    "{{ root }}/frontend/node_modules/.bin/prettier" --log-level warn --write "$out" "$roles" $types "{{ root }}/contracts.json"
 @@ENDIF IS_CORE@@
 @@IFNOT IS_CORE@@
+    # The integration API's OpenAPI documents, by the core sdk's exporter, one per version
+    # (guide 31, BE-API-014); none without integration endpoints.
+    PYTHONPATH="{{ root }}:{{ apps }}/{{ core }}" "{{ bench }}/env/bin/python" -m {{ core }}.sdk.openapi export {{ app }} "{{ root }}/docs/openapi" >/dev/null
     # The app's API contract, by the core sdk's exporter, compared with the last release by
     # api-diff (BE-API-032); formatted by the core app's Prettier.
     PYTHONPATH="{{ root }}:{{ apps }}/{{ core }}" "{{ bench }}/env/bin/python" -m {{ core }}.sdk.contracts export {{ app }} "{{ root }}/contracts.json"

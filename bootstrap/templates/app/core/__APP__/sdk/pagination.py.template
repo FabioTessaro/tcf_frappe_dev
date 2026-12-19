@@ -1,0 +1,249 @@
+"""Lists (guide 202 `sdk.pagination`, BE-API-031, 034, 035).
+
+The portal's tables and views send one list query (`ListQuery`); an endpoint declares which
+keys may be sorted and filtered (`ListSpec`) and reads the page through it:
+
+    ORDERS = ListSpec(
+        doctype="Purchase Order",
+        fields={"number": "name", "supplier": "supplier_name", "date": "order_date"},
+        sortable={"number", "date"},
+        filterable={"supplier": {"contains", "equals"}, "date": ALL_OPERATORS},
+        default_sort=[ListSort(field="date", order="desc")],
+    )
+
+    @portal_api()
+    def list_orders(data: ListQuery) -> OrderPage:
+        page = ORDERS.read(data)
+        return OrderPage(items=[OrderRow(**row) for row in page.items], total=page.total,
+                         page=page.page)
+
+The read is permission-aware (BE-API-035): Frappe's role and user permissions and every
+`permission_query_conditions` hook (party scope, classification) apply, and the query's
+filters only narrow it. A key the endpoint does not declare is refused with
+`core.validation_failed`, never passed to a query.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import frappe
+from frappe.utils import add_days, getdate, nowdate
+from pydantic import BaseModel, ConfigDict, Field
+
+from @@APP@@.sdk.errors import CoreErrors, FieldError, FieldErrors
+
+MAX_ROWS = 500
+DEFAULT_ROWS = 20
+
+Operator = Literal[
+    "contains",
+    "notContains",
+    "startsWith",
+    "endsWith",
+    "equals",
+    "notEquals",
+    "lt",
+    "gt",
+    "between",
+    "before",
+    "after",
+    "lastDays",
+    "empty",
+    "notEmpty",
+]
+ALL_OPERATORS: frozenset[str] = frozenset(Operator.__args__)  # type: ignore[attr-defined]
+TEXT_OPERATORS = frozenset(
+    {
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith",
+        "equals",
+        "notEquals",
+        "empty",
+        "notEmpty",
+    }
+)
+DATE_OPERATORS = frozenset(
+    {"equals", "between", "before", "after", "lastDays", "empty", "notEmpty"}
+)
+
+
+class ListSort(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    field: str
+    order: Literal["asc", "desc"] = "asc"
+
+
+class ListCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operator: Operator
+    value: Any = None
+    to: Any = None
+
+
+class ListFilter(BaseModel):
+    """`values`: the row's value is one of them; `conditions`, joined by `join`. A key with
+    both passes rows that satisfy both."""
+
+    model_config = ConfigDict(extra="forbid")
+    values: list[Any] | None = None
+    conditions: list[ListCondition] | None = None
+    join: Literal["and", "or"] = "and"
+
+
+class ListQuery(BaseModel):
+    """The sdk list query (BE-API-034). Endpoints with more parameters subclass it."""
+
+    model_config = ConfigDict(extra="forbid")
+    page: int = Field(default=1, ge=1)
+    rows: int = Field(default=DEFAULT_ROWS, ge=1, le=MAX_ROWS)
+    sort: list[ListSort] = Field(default_factory=list)
+    filters: dict[str, ListFilter] = Field(default_factory=dict)
+
+
+class ListPage[T](BaseModel):
+    """The list envelope (BE-API-031): one page of ITEMS and the TOTAL the query matches."""
+
+    items: list[T]
+    total: int
+    page: int
+
+
+@dataclass(frozen=True)
+class ListSpec:
+    """What one list endpoint offers (BE-API-035).
+
+    FIELDS maps each key the client sees to the doctype's field. SORTABLE names the keys that
+    may be sorted; FILTERABLE the keys that may be filtered, each with the operators it
+    supports (`values` is always allowed). DEFAULT_SORT applies when the query has none; the
+    order always ends with the record's name, so pages are stable. MAX_ROWS caps `rows`.
+    """
+
+    doctype: str
+    fields: Mapping[str, str]
+    sortable: frozenset[str] | set[str] = field(default_factory=frozenset)
+    filterable: Mapping[str, Iterable[str]] = field(default_factory=dict)
+    default_sort: tuple[ListSort, ...] | list[ListSort] = ()
+    max_rows: int = MAX_ROWS
+
+    def read(
+        self, query: ListQuery, *, filters: list[Any] | None = None
+    ) -> ListPage[dict[str, Any]]:
+        """The page QUERY asks for, as dicts keyed by the client's keys. FILTERS: the
+        endpoint's own conditions (Frappe filter lists), applied before the client's."""
+        self._check(query)
+        if any(spec.values == [] for spec in query.filters.values()):
+            return ListPage[dict[str, Any]](items=[], total=0, page=query.page)  # none of no values
+        where = [*(filters or []), *self._filters(query)]
+        conditions = _joined(where)
+        rows = frappe.qb.get_query(
+            self.doctype,
+            fields=[f"{name} as {key}" for key, name in self.fields.items()],
+            filters=conditions,
+            order_by=self._order(query),
+            limit=query.rows,
+            offset=(query.page - 1) * query.rows,
+            ignore_permissions=False,
+        ).run(as_dict=True)
+        total = frappe.qb.get_query(
+            self.doctype,
+            fields=[{"COUNT": "*", "as": "total"}],
+            filters=conditions,
+            ignore_permissions=False,
+        ).run(as_dict=True)
+        return ListPage[dict[str, Any]](
+            items=[dict(row) for row in rows], total=int(total[0].total), page=query.page
+        )
+
+    def _check(self, query: ListQuery) -> None:
+        errors: list[FieldError] = []
+        invalid = FieldErrors.INVALID_CHOICE.code
+        if query.rows > self.max_rows:
+            errors.append(FieldError("rows", FieldErrors.TOO_LARGE.code, {"limit": self.max_rows}))
+        for i, sort in enumerate(query.sort):
+            if sort.field not in self.sortable or sort.field not in self.fields:
+                errors.append(FieldError(f"sort.{i}.field", invalid))
+        for key, spec in query.filters.items():
+            allowed = self.filterable.get(key)
+            if allowed is None or key not in self.fields:
+                errors.append(FieldError(f"filters.{key}", invalid))
+                continue
+            for i, condition in enumerate(spec.conditions or []):
+                if condition.operator not in set(allowed):
+                    errors.append(FieldError(f"filters.{key}.conditions.{i}.operator", invalid))
+        if errors:
+            raise CoreErrors.VALIDATION_FAILED(fields=errors)
+
+    def _filters(self, query: ListQuery) -> list[Any]:
+        where: list[Any] = []
+        for key, spec in sorted(query.filters.items()):
+            column = self.fields[key]
+            if spec.values is not None:
+                where.append([column, "in", spec.values])
+            parts = [_condition(column, c) for c in spec.conditions or []]
+            if parts:
+                where.append(_combined(parts, spec.join))
+        return where
+
+    def _order(self, query: ListQuery) -> str:
+        sort = query.sort or list(self.default_sort)
+        parts = [f"{self.fields[s.field]} {s.order}" for s in sort]
+        if "name" not in {self.fields[s.field] for s in sort}:
+            parts.append("name asc")  # a unique key last: a stable order
+        return ", ".join(parts)
+
+
+def _condition(column: str, c: ListCondition) -> list[Any]:
+    value = c.value
+    match c.operator:
+        case "contains":
+            return [column, "like", f"%{_like(value)}%"]
+        case "notContains":
+            return [column, "not like", f"%{_like(value)}%"]
+        case "startsWith":
+            return [column, "like", f"{_like(value)}%"]
+        case "endsWith":
+            return [column, "like", f"%{_like(value)}"]
+        case "equals":
+            return [column, "=", value]
+        case "notEquals":
+            return [column, "!=", value]
+        case "lt" | "before":
+            return [column, "<", value]
+        case "gt" | "after":
+            return [column, ">", value]
+        case "between":
+            return [column, "between", [value, c.to]]
+        case "lastDays":
+            today = getdate(nowdate())  # the site's time zone
+            return [column, "between", [add_days(today, -int(value or 0)), today]]
+        case "empty":
+            return [column, "is", "not set"]
+        case "notEmpty":
+            return [column, "is", "set"]
+    raise AssertionError(c.operator)  # pragma: no cover  # Literal: every operator is handled
+
+
+def _like(value: Any) -> str:
+    """VALUE as a LIKE pattern part: the client's % and _ are literal characters."""
+    return str(value or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _combined(parts: list[list[Any]], join: str) -> list[Any]:
+    if len(parts) == 1:
+        return parts[0]
+    combined: list[Any] = [parts[0]]
+    for part in parts[1:]:
+        combined += [join, part]
+    return combined
+
+
+def _joined(where: list[Any]) -> list[Any] | None:
+    """WHERE's conditions, all of them required, as one nested Frappe filter."""
+    if not where:
+        return None
+    return _combined(where, "and") if len(where) > 1 else where

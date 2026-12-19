@@ -27,13 +27,13 @@ adapt .github/workflows/ci.yml common/.github/workflows/ci.yml.template 9bf7dbcd
 adapt .gitignore common/.gitignore.template 1fb81460750e
 adapt README.md common/README.md.template 3f7c731751bf
 adapt SECURITY.md common/SECURITY.md.template 9ffcd6a2f901
-adapt justfile common/justfile.template 737dd747e808
+adapt justfile common/justfile.template 96fa1c5e1b41
 adapt pyproject.toml common/pyproject.toml.template 49308b81404b
 adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
-adapt contracts.json core/contracts.json.template c1dae566fa25
+adapt contracts.json core/contracts.json.template 89ea02099bc7
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template e0a61fc70b26
+adapt docs/conformance.md common/docs/conformance.md.template 2e75d5b463f1
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
 adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7
@@ -45,10 +45,10 @@ skip docs/adr/0006-set-password-links.md
 
 # --- Backend: the app package ------------------------------------------------
 adapt __APP__/__init__.py common/__APP__/__init__.py.template 91447944015c
-adapt __APP__/hooks.py common/__APP__/hooks.py.template d0d2b35b5f96
-adapt __APP__/modules.txt common/__APP__/modules.txt.template e8f4400af826
+adapt __APP__/hooks.py common/__APP__/hooks.py.template f63742cc3d18
+adapt __APP__/modules.txt common/__APP__/modules.txt.template 588b41a9d423
 adapt __APP__/patches.txt common/__APP__/patches.txt.template f849aafb2aa2
-adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template a7b7207a6de9
+adapt __APP__/locale/main.pot core/__APP__/locale/main.pot.template 6e9c50e4737d
 skip __APP__/locale/*.po
 copy __APP__/public/.gitkeep
 copy __APP__/interface/__init__.py
@@ -68,9 +68,12 @@ copy __APP__/sdk/contracts.py
 copy __APP__/sdk/errors.py
 copy __APP__/sdk/errors_export.py
 copy __APP__/sdk/logging.py
+copy __APP__/sdk/openapi.py
+copy __APP__/sdk/pagination.py
 copy __APP__/sdk/party.py
 copy __APP__/sdk/preferences.py
 copy __APP__/sdk/roles.py
+copy __APP__/sdk/roles_export.py
 copy __APP__/sdk/schemas_export.py
 copy __APP__/sdk/settings.py
 copy __APP__/sdk/testing.py
@@ -86,11 +89,14 @@ copy __APP__/sdk/test_party.py
 copy __APP__/sdk/test_preferences.py
 copy __APP__/sdk/test_schemas_export.py
 copy __APP__/sdk/test_testing.py
+copy __APP__/sdk/test_pagination.py
+copy __APP__/sdk/test_roles_export.py
 
 # Backend contract tests (guide 403).
 copy __APP__/tests/__init__.py
 copy __APP__/tests/contract/__init__.py
 copy __APP__/tests/contract/apps.py
+copy __APP__/tests/contract/test_audit.py
 copy __APP__/tests/contract/test_error_catalog.py
 copy __APP__/tests/contract/test_hooks_schema.py
 copy __APP__/tests/contract/test_permissions.py
@@ -118,6 +124,7 @@ adapt __APP__/__APP___shared/tests/test_portal_page.py core/__APP__/__APP___shar
 
 # The audit trail (guide 302).
 copy __APP__/audit/__init__.py
+copy __APP__/audit/changes.py
 copy __APP__/audit/constants.py
 copy __APP__/audit/denials.py
 copy __APP__/audit/doctype/__init__.py
@@ -135,6 +142,7 @@ copy __APP__/audit/patches/create_auditor_role.py
 copy __APP__/audit/service.py
 copy __APP__/audit/tests/__init__.py
 copy __APP__/audit/tests/test_access_events.py
+copy __APP__/audit/tests/test_changes.py
 copy __APP__/audit/tests/test_service.py
 
 # The party model (guide 21), the classification scheme (guide 23) and
@@ -162,6 +170,7 @@ copy __APP__/party/doctype/party_type/party_type.json
 copy __APP__/party/doctype/party_type/party_type.py
 copy __APP__/party/errors.py
 copy __APP__/party/events.py
+copy __APP__/party/constants.py
 copy __APP__/party/patches/__init__.py
 copy __APP__/party/patches/create_party_manager_role.py
 copy __APP__/party/tests/__init__.py
@@ -178,6 +187,33 @@ copy __APP__/classification/doctype/classification_level/classification_level.js
 copy __APP__/classification/doctype/classification_level/classification_level.py
 copy __APP__/classification/errors.py
 copy __APP__/classification/events.py
+
+# Health checks (SEC-OBS-007) and the core-health bench command.
+copy __APP__/commands.py
+copy __APP__/health/__init__.py
+copy __APP__/health/checks.py
+copy __APP__/health/constants.py
+copy __APP__/health/endpoint.py
+copy __APP__/health/tests/__init__.py
+copy __APP__/health/tests/test_health.py
+
+# The integration API (guide 204): clients, router, idempotency.
+copy __APP__/integration/__init__.py
+copy __APP__/integration/constants.py
+copy __APP__/integration/doctype/__init__.py
+copy __APP__/integration/doctype/integration_client/__init__.py
+copy __APP__/integration/doctype/integration_client/integration_client.json
+copy __APP__/integration/doctype/integration_client/integration_client.py
+copy __APP__/integration/doctype/integration_client_scope/__init__.py
+copy __APP__/integration/doctype/integration_client_scope/integration_client_scope.json
+copy __APP__/integration/doctype/integration_client_scope/integration_client_scope.py
+copy __APP__/integration/doctype/integration_idempotency_key/__init__.py
+copy __APP__/integration/doctype/integration_idempotency_key/integration_idempotency_key.json
+copy __APP__/integration/doctype/integration_idempotency_key/integration_idempotency_key.py
+copy __APP__/integration/errors.py
+copy __APP__/integration/router.py
+copy __APP__/integration/tests/__init__.py
+copy __APP__/integration/tests/test_router.py
 copy __APP__/classification/patches/__init__.py
 copy __APP__/classification/patches/install_recommended_levels.py
 copy __APP__/classification/tests/__init__.py
@@ -320,13 +356,17 @@ copy frontend/src/shared/frappe/client.test.ts
 copy frontend/src/shared/frappe/errors.ts
 copy frontend/src/shared/frappe/errors.test.ts
 copy frontend/src/shared/frappe/index.ts
+copy frontend/src/shared/frappe/permissions.ts
+copy frontend/src/shared/frappe/permissions.test.ts
+copy frontend/src/shared/frappe/resource.ts
+copy frontend/src/shared/frappe/resource.test.ts
 copy frontend/src/shared/frappe/session.ts
 copy frontend/src/shared/frappe/session.test.ts
 copy frontend/src/shared/frappe/types.ts
 # Generated from the framework's error codes only.
-adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template e3aad7363e74
-adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 8054786efeac
-adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 7a1c845ff1fc
+adapt frontend/src/shared/frappe/generated/error-codes.ts core/frontend/src/shared/frappe/generated/error-codes.ts.template 2b5a8beda1f2
+adapt frontend/src/shared/frappe/generated/error-messages.ts core/frontend/src/shared/frappe/generated/error-messages.ts.template 5ce2eac56d0a
+adapt frontend/src/shared/frappe/generated/errors.catalog.json core/frontend/src/shared/frappe/generated/errors.catalog.json.template 99054befa373
 copy frontend/src/shared/i18n/apply-language.ts
 copy frontend/src/shared/i18n/apply-language.test.ts
 copy frontend/src/shared/i18n/index.ts
@@ -342,6 +382,8 @@ skip frontend/src/shared/i18n/locales/*.json
 copy frontend/src/shared/constants/.gitkeep
 adapt frontend/src/shared/constants/breakpoints.ts core/frontend/src/shared/constants/breakpoints.ts.template ac3aa1c3ebda
 copy frontend/src/shared/constants/index.ts
+# Generated from the framework's sdk/roles.py.
+copy frontend/src/shared/constants/roles.ts
 copy frontend/src/shared/constants/storage-keys.ts
 # Non-visual helpers; the rest serve the component library.
 adapt frontend/src/shared/composables/index.ts core/frontend/src/shared/composables/index.ts.template 20f3f207a258

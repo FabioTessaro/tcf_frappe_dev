@@ -1,0 +1,108 @@
+"""Data and configuration changes of every app's doctypes (guide 302, SEC-AUD-001, 002).
+
+Wired as `doc_events["*"]`: each save, submit, cancel, deletion and rename of an audited
+doctype is recorded in the transaction of the change (SEC-AUD-003), with the field-level
+before/after of the save.
+
+Which doctypes, and as what:
+
+- every doctype of an installed app other than Frappe, except child tables (their rows are
+  part of the parent's diff) and single doctypes (settings, audited by their own hook), is
+  **business data** (category `data`, SEC-AUD-002);
+- a doctype its feature's `constants.py` lists in `CONFIGURATION_DOCTYPES` is configuration
+  (category `configuration`, SEC-AUD-001): catalogues, memberships, authorisations;
+- a doctype its feature's `constants.py` lists in `AUDIT_EXCLUDED`, with a reason, is not
+  audited, and so not searchable (BE-SRCH-011, 012): caches, transient queues;
+- Frappe's own access configuration (`FRAMEWORK_CONFIGURATION`) is configuration too.
+"""
+
+from __future__ import annotations
+
+import importlib
+from functools import cache
+from typing import Literal
+
+import frappe
+from frappe.model.document import Document
+
+from @@APP@@.audit import service
+from @@APP@@.audit.constants import FRAMEWORK_APPS, FRAMEWORK_CONFIGURATION
+
+Kind = Literal["data", "configuration"]
+
+
+def on_change(doc: Document, method: str | None = None) -> None:
+    """on_update, on_update_after_submit: `created` or `changed`, with the diff."""
+    kind = kind_of(doc.doctype)
+    if kind is None:
+        return
+    created = doc.get_doc_before_save() is None
+    changes = service.diff(doc)
+    if not created and not changes:
+        return  # saved without a change
+    service.record("created" if created else "changed", category=kind, doc=doc, changes=changes)
+
+
+def on_submit(doc: Document, method: str | None = None) -> None:
+    _record(doc, "submitted", changes=service.diff(doc) or None)
+
+
+def on_cancel(doc: Document, method: str | None = None) -> None:
+    _record(doc, "cancelled")
+
+
+def on_trash(doc: Document, method: str | None = None) -> None:
+    _record(doc, "deleted")
+
+
+def after_rename(
+    doc: Document, method: str | None = None, old: str = "", new: str = "", merge: bool = False
+) -> None:
+    _record(doc, "merged" if merge else "renamed", data={"from": old, "to": new})
+
+
+def _record(doc: Document, event: str, **details: object) -> None:
+    kind = kind_of(doc.doctype)
+    if kind is not None:
+        service.record(event, category=kind, doc=doc, **details)  # type: ignore[arg-type]
+
+
+def kind_of(doctype: str) -> Kind | None:
+    """How changes of DOCTYPE are audited, or None when they are not."""
+    if doctype in FRAMEWORK_CONFIGURATION:
+        return "configuration"
+    return _declared_kind(doctype)
+
+
+@cache
+def _declared_kind(doctype: str) -> Kind | None:
+    # Doctypes are code: their kind is fixed for the life of the process.
+    meta = frappe.get_meta(doctype)
+    app = frappe.local.module_app.get(frappe.scrub(meta.module or ""))
+    if not app or app in FRAMEWORK_APPS:
+        return None
+    if meta.istable or meta.issingle or meta.is_virtual:
+        return None
+    configuration, excluded = declarations(app, meta.module)
+    if doctype in excluded:
+        return None
+    return "configuration" if doctype in configuration else "data"
+
+
+def declarations(app: str, module: str) -> tuple[frozenset[str], dict[str, str]]:
+    """The `CONFIGURATION_DOCTYPES` and `AUDIT_EXCLUDED` of MODULE's `constants.py` in APP."""
+    name = f"{app}.{frappe.scrub(module)}.constants"
+    try:
+        constants = importlib.import_module(name)
+    except ModuleNotFoundError as exc:
+        if exc.name not in (name, name.rsplit(".", 1)[0]):
+            raise  # a broken import inside constants.py
+        return frozenset(), {}
+    configuration = frozenset(getattr(constants, "CONFIGURATION_DOCTYPES", ()))
+    excluded = dict(getattr(constants, "AUDIT_EXCLUDED", {}))
+    return configuration, excluded
+
+
+def forget() -> None:
+    """For tests: read the declarations again."""
+    _declared_kind.cache_clear()

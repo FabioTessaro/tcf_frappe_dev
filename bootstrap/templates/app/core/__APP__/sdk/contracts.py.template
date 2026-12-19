@@ -8,7 +8,8 @@ deterministically (CT-GEN-004), one JSON snapshot of what its clients rely on:
 
 - `methods`: every method declared with `portal_api` or `guest_api`: surface, HTTP methods,
   input and output JSON schemas, `deprecated_since`;
-- `integration`: the integration endpoints (none until `integration_api` exists);
+- `integration`: the integration endpoints by public URL (`GET /api/ext/v1/<app>/<resource>`,
+  BE-API-010; their Python path may move): scope, input and output JSON schemas;
 - `errors`: the app's error catalog, as `errors.catalog.json` states it.
 
 `diff` compares the snapshot of the last release with the current one and fails on a
@@ -34,7 +35,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from @@APP@@.sdk.api import contracts
+from @@APP@@.sdk.api import contracts, integration_routes
 from @@APP@@.sdk.errors_export import app_codes, describe_codes
 
 GENERATOR = "@@APP@@.sdk.contracts"
@@ -46,9 +47,14 @@ _DOCUMENTATION = frozenset({"title", "description", "examples", "default"})
 # --- export ---------------------------------------------------------------------------------
 
 
+def _is_test(name: str) -> bool:
+    parts = name.split(".")
+    return "tests" in parts or any(part.startswith("test_") for part in parts)
+
+
 def _is_api_module(name: str) -> bool:
     parts = name.split(".")
-    if "tests" in parts or parts[-1].startswith("test_"):
+    if _is_test(name):
         return False
     return "api" in parts[1:] or "integration" in parts[1:]
 
@@ -76,13 +82,24 @@ def snapshot(app: str) -> dict[str, Any]:
             "deprecated_since": c.deprecated_since,
         }
         for path, c in sorted(contracts.items())
-        if path.split(".", 1)[0] == app
+        if path.split(".", 1)[0] == app and c.surface != "integration" and not _is_test(path)
+    }
+    integration = {
+        f"{r.http_method} {r.url}": {
+            "surface": "integration",
+            "methods": [r.http_method],
+            "scope": r.scope,
+            "input": _schema(r.input, "validation"),
+            "output": _schema(r.output, "serialization"),
+        }
+        for r in integration_routes.values()
+        if r.app == app and not _is_test(r.path)
     }
     _, codes, generic = app_codes(app)
     return {
         "//": f"GENERATED — do not edit; the API contract of {app}; generator: {GENERATOR}",
         "methods": methods,
-        "integration": {},
+        "integration": dict(sorted(integration.items())),
         "errors": {"codes": describe_codes(codes), "generic": generic},
     }
 
@@ -164,6 +181,8 @@ def _compare_methods(
             continue
         if before["surface"] != after["surface"]:
             found.append(f"{path}: surface {before['surface']} became {after['surface']}")
+        if before.get("scope") != after.get("scope"):
+            found.append(f"{path}: scope {before.get('scope')} became {after.get('scope')}")
         dropped = sorted(set(before["methods"]) - set(after["methods"]))
         if dropped:
             found.append(f"{path}: no longer answers {', '.join(dropped)}")

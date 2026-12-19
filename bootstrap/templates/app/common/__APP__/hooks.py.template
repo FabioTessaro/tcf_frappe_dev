@@ -55,52 +55,10 @@ doc_events = {
     "Activity Log": {"after_insert": "@@APP@@.audit.events.on_activity_log"},
     # Settings cache and configuration audit (DOM-SET-002, DOM-SET-006).
     "Core Settings": {"on_update": "@@APP@@.@@APP@@_shared.events.on_core_settings_update"},
-    # Parties are business data (SEC-AUD-002); membership and the catalogues are configuration
-    # (SEC-AUD-001).
-    "Party": {
-        "on_update": "@@APP@@.party.events.on_party_update",
-        "on_trash": "@@APP@@.party.events.on_party_trash",
-    },
-    "Party Member": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "Party Type": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "Identifier Type": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
+    # Classification levels are cached (their changes are audited as configuration below).
     "Classification Level": {
-        "on_update": "@@APP@@.classification.events.on_level_update",
-        "on_trash": "@@APP@@.classification.events.on_level_trash",
-    },
-    "Classification Authorisation": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    # Who may do what (SEC-AUD-001): roles, permission rules, user permissions, profiles.
-    "Role": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "Custom DocPerm": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "User Permission": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "Role Profile": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
-    },
-    "Module Profile": {
-        "on_update": "@@APP@@.@@APP@@_shared.events.on_configuration_update",
-        "on_trash": "@@APP@@.@@APP@@_shared.events.on_configuration_trash",
+        "on_update": "@@APP@@.classification.events.on_level_change",
+        "on_trash": "@@APP@@.classification.events.on_level_change",
     },
     # Members of a party never get Desk access (SEC-MOD-003); access changes are audited.
     "User": {
@@ -112,10 +70,18 @@ doc_events = {
         "on_trash": "@@APP@@.audit.events.on_user_trash",
     },
     # Classification on every classified doctype (DOM-CLS-002, 004); a no-op elsewhere.
+    # Changes of every app's doctypes, as data or configuration as their feature declares
+    # (SEC-AUD-001, 002; `audit/changes.py`), in the transaction of the change (SEC-AUD-003).
     "*": {
         "validate": "@@APP@@.sdk.classification.check_level",
         "onload": "@@APP@@.sdk.classification.record_read",
         "before_print": "@@APP@@.sdk.classification.record_read",
+        "on_update": "@@APP@@.audit.changes.on_change",
+        "on_update_after_submit": "@@APP@@.audit.changes.on_change",
+        "on_submit": "@@APP@@.audit.changes.on_submit",
+        "on_cancel": "@@APP@@.audit.changes.on_cancel",
+        "on_trash": "@@APP@@.audit.changes.on_trash",
+        "after_rename": "@@APP@@.audit.changes.after_rename",
     },
 }
 
@@ -124,8 +90,16 @@ doc_events = {
 has_permission = {"*": "@@APP@@.sdk.classification.has_permission"}
 permission_query_conditions = {"*": "@@APP@@.sdk.classification.query_conditions"}
 
-# The audit chains are verified every night; the outcome is logged (SEC-AUD-006).
-scheduler_events = {"daily": ["@@APP@@.audit.jobs.verify_chains"]}
+# The audit chains are verified every night; the outcome is logged (SEC-AUD-006). Every tick,
+# a heartbeat proves the scheduler and the workers run (SEC-OBS-007). Idempotency keys older
+# than a day are forgotten (BE-API-013).
+scheduler_events = {
+    "all": ["@@APP@@.health.checks.heartbeat"],
+    "daily": [
+        "@@APP@@.audit.jobs.verify_chains",
+        "@@APP@@.integration.router.purge_idempotency_keys",
+    ],
+}
 @@ENDIF IS_CORE@@
 @@IFNOT IS_CORE@@
 

@@ -70,7 +70,7 @@ class TestAccessEvents(IntegrationTestCase):  # type: ignore[misc]  # Frappe is 
         ).insert(ignore_permissions=True)
         self.assertEqual(
             [(e.event, e.category) for e in events_of("User Permission", doc.name)],
-            [("changed", "configuration")],
+            [("created", "configuration")],
         )
 
 

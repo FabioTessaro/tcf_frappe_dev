@@ -1,0 +1,77 @@
+"""Roles exporter (guide 31, CT-GEN-001): an app's role constants, for the portal.
+
+    python -m @@APP@@.sdk.roles_export <app> <output file>
+
+reads the core app's `sdk/roles.py`, or another app's `interface/roles.py`, and writes its
+string constants as a TypeScript object, deterministically (CT-GEN-004), so the portal's
+route and navigation roles use the same names as the backend:
+
+    export const roles = { AUDITOR: "Auditor", ... } as const;
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import json
+import sys
+from pathlib import Path
+
+GENERATOR = "@@APP@@.sdk.roles_export"
+
+
+def source(app: str) -> Path:
+    """The module that declares APP's role constants."""
+    module = f"{app}.sdk.roles" if app == "@@APP@@" else f"{app}.interface.roles"
+    return Path(importlib.import_module(module).__file__ or "")
+
+
+def constants(path: Path) -> list[tuple[str, str, str]]:
+    """(name, role, comment) of each upper-case string constant of PATH, in source order."""
+    text = path.read_text()
+    lines = text.splitlines()
+    found = []
+    for node in ast.parse(text).body:
+        if not (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id.isupper()
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            continue
+        comment: list[str] = []
+        line = node.lineno - 2
+        while line >= 0 and lines[line].startswith("#"):
+            comment.insert(0, lines[line].lstrip("# ").strip())
+            line -= 1
+        found.append((node.targets[0].id, node.value.value, " ".join(comment)))
+    return found
+
+
+def render(app: str) -> str:
+    path = source(app)
+    relative = path.relative_to(Path(importlib.import_module(app).__file__ or "").parent.parent)
+    out = [f"// GENERATED — do not edit; source: {relative}; generator: {GENERATOR}", ""]
+    out.append(
+        "/** Role names of the backend's constants: compare and declare roles with these. */"
+    )
+    out.append("export const roles = {")
+    for name, role, comment in constants(path):
+        if comment:
+            out.append(f"  /** {comment} */")
+        out.append(f"  {name}: {json.dumps(role)},")
+    out.append("} as const;")
+    out.append("")
+    out.append("export type RoleName = (typeof roles)[keyof typeof roles];")
+    return "\n".join(out) + "\n"
+
+
+def export(app: str, out: Path) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(app))
+
+
+if __name__ == "__main__":
+    export(sys.argv[1], Path(sys.argv[2]))

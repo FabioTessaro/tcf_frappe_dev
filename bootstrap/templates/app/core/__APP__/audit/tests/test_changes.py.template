@@ -1,0 +1,70 @@
+"""Data and configuration changes of every app's doctypes (guide 302, SEC-AUD-001, 002, 003)."""
+
+import json
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from @@APP@@.audit import changes
+from @@APP@@.sdk.testing import make_party, make_party_type
+
+
+def events_of(doctype: str, name: str) -> list[frappe._dict]:
+    # perm-bypass: the tests read what the service wrote.
+    found: list[frappe._dict] = frappe.get_all(
+        "Audit Event",
+        filters={"ref_doctype": doctype, "ref_name": name},
+        fields=["event", "category", "changes", "data"],
+        order_by="seq asc",
+    )
+    return found
+
+
+class TestChanges(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_sec_aud_002_kinds_follow_the_declarations(self) -> None:
+        self.assertEqual(changes.kind_of("Party"), "data")
+        self.assertEqual(changes.kind_of("Party Type"), "configuration")
+        self.assertEqual(changes.kind_of("Role"), "configuration")
+        self.assertIsNone(changes.kind_of("Audit Event"))  # excluded, with a reason
+        self.assertIsNone(changes.kind_of("Core Settings"))  # single: its own hook
+        self.assertIsNone(changes.kind_of("Party Role"))  # child: part of its parent
+        self.assertIsNone(changes.kind_of("ToDo"))  # the framework's own records
+
+    def test_sec_aud_002_a_record_s_life_is_recorded_with_its_diff(self) -> None:
+        make_party_type("t_audited")
+        name = make_party("Audited Life")
+        doc = frappe.get_doc("Party", name)
+        doc.save()  # no change: no event
+        doc.party_name = "Audited Life Renamed"
+        doc.append("roles", {"party_type": "t_audited"})
+        doc.save()
+        frappe.delete_doc("Party", name)
+        events = events_of("Party", name)
+        self.assertEqual(
+            [(e.event, e.category) for e in events],
+            [("created", "data"), ("changed", "data"), ("deleted", "data")],
+        )
+        diff = json.loads(events[1].changes)
+        self.assertEqual(diff["party_name"], ["Audited Life", "Audited Life Renamed"])
+        # Child rows are compared by their values, without their names or positions.
+        self.assertEqual(
+            diff["roles"], [[], [{"party_type": "t_audited", "valid_from": None, "valid_to": None}]]
+        )
+        self.assertNotIn("modified", diff)
+
+    def test_sec_aud_001_renaming_is_recorded(self) -> None:
+        make_party_type("t_rename_from")
+        frappe.rename_doc("Party Type", "t_rename_from", "t_rename_to", force=True)
+        events = events_of("Party Type", "t_rename_to")
+        self.assertEqual((events[-1].event, events[-1].category), ("renamed", "configuration"))
+        self.assertEqual(
+            json.loads(events[-1].data), {"from": "t_rename_from", "to": "t_rename_to"}
+        )
+        frappe.delete_doc("Party Type", "t_rename_to")
+
+    def test_sec_aud_003_the_event_is_rolled_back_with_its_change(self) -> None:
+        frappe.db.savepoint("before_party")
+        name = make_party("Rolled Back")
+        self.assertTrue(events_of("Party", name))
+        frappe.db.rollback(save_point="before_party")
+        self.assertEqual(events_of("Party", name), [])

@@ -24,3 +24,6 @@ RECOMMENDED_LEVELS = (
         "audit_reads": 1,
     },
 )
+
+# Classification data and authorisations are configuration (SEC-AUD-001, guide 302).
+CONFIGURATION_DOCTYPES = frozenset({"Classification Level", "Classification Authorisation"})

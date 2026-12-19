@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import frappe
+from werkzeug.test import EnvironBuilder  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+from werkzeug.wrappers import Request  # type: ignore[import-not-found]  # werkzeug comes with Frappe
 
 from @@APP@@.sdk import capabilities
 from @@APP@@.sdk.logging import AppLogger, JsonFormatter
@@ -149,3 +151,27 @@ def make_member(user: str, party: str, **fields: Any) -> str:
     # perm-bypass: test fixtures are created as the system.
     doc.insert(ignore_permissions=True)
     return str(doc.name)
+
+
+@contextmanager
+def fake_request(
+    path: str,
+    headers: dict[str, str] | None = None,
+    *,
+    method: str = "GET",
+    json_body: Any = None,
+    **form: Any,
+) -> Iterator[Request]:
+    """Make PATH the current request (with HEADERS, METHOD, a JSON body and the form FORM)
+    while the block runs: for request hooks and routes that read `frappe.local.request`."""
+    previous = getattr(frappe.local, "request", None)
+    previous_form = frappe.local.form_dict
+    environ = EnvironBuilder(path=path, method=method, headers=headers or {}, json=json_body)
+    req = Request(environ.get_environ())
+    frappe.local.request = req
+    frappe.local.form_dict = frappe._dict(form)
+    try:
+        yield req
+    finally:
+        frappe.local.request = previous
+        frappe.local.form_dict = previous_form

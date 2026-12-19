@@ -1,0 +1,31 @@
+"""bench commands of the core app."""
+
+from __future__ import annotations
+
+import json
+
+import click  # type: ignore[import-not-found]  # click comes with Frappe
+import frappe
+from frappe.commands import get_site, pass_context
+
+
+@click.command("core-health")  # type: ignore[untyped-decorator]  # click is untyped here
+@pass_context  # type: ignore[untyped-decorator]  # Frappe is untyped
+def core_health(context: object) -> None:
+    """Run the health checks (SEC-OBS-007) and print them as JSON; exit 1 when one fails."""
+    from @@APP@@.health import checks
+
+    site = get_site(context)
+    with frappe.init_site(site):
+        frappe.connect()
+        try:
+            results = checks.run()
+        finally:
+            frappe.destroy()
+    ok = checks.healthy(results)
+    click.echo(json.dumps({"site": site, "status": "ok" if ok else "failing", "checks": results}))
+    if not ok:
+        raise SystemExit(1)
+
+
+commands = [core_health]

@@ -1,24 +1,13 @@
-"""doc_events handlers of the party model: audit of parties (SEC-AUD-002) and the Desk-access
-guard on User (SEC-MOD-003)."""
+"""doc_events handlers of the party model: the Desk-access guard on User (SEC-MOD-003). Parties
+are audited as business data by `audit/changes.py` (SEC-AUD-002)."""
 
 from __future__ import annotations
 
 import frappe
 from frappe.model.document import Document
 
-from @@APP@@.audit import service
 from @@APP@@.party.errors import PartyErrors
 from @@APP@@.sdk.party import WEBSITE_USER
-
-
-def on_party_update(doc: Document, method: str | None = None) -> None:
-    # A party is business data: its changes are data events (SEC-AUD-002).
-    event = "created" if doc.get_doc_before_save() is None else "changed"
-    service.record(event, category="data", doc=doc, changes=service.diff(doc))
-
-
-def on_party_trash(doc: Document, method: str | None = None) -> None:
-    service.record("deleted", category="data", doc=doc)
 
 
 def on_user_validate(doc: Document, method: str | None = None) -> None:

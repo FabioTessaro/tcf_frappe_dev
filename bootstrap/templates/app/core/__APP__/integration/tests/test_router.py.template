@@ -1,0 +1,215 @@
+"""The integration API: clients, router, scopes, idempotency, OpenAPI (guide 204)."""
+
+import json
+from typing import Any
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from pydantic import BaseModel
+from werkzeug.exceptions import Forbidden  # type: ignore[import-not-found]  # werkzeug comes with Frappe
+
+from @@APP@@.integration import router
+from @@APP@@.integration.errors import IntegrationErrors
+from @@APP@@.sdk.api import integration_api, integration_routes
+from @@APP@@.sdk.errors import AppError
+from @@APP@@.sdk.testing import fake_request, make_member, make_party, make_user
+from @@APP@@.@@APP@@_shared import requests
+
+SERVICE = "integration-client@example.com"
+OTHER = "integration-other@example.com"
+AUTH = {"Authorization": "token key:secret"}
+
+
+class Ping(BaseModel):
+    text: str
+
+
+class Pong(BaseModel):
+    echo: str
+    calls: int
+
+
+calls: list[str] = []
+
+
+@integration_api(version=1, scope="pings:read", resource="t-ping")
+def t_ping(data: Ping) -> Pong:
+    calls.append(data.text)
+    return Pong(echo=data.text, calls=len(calls))
+
+
+@integration_api(version=1, scope="pings:write", resource="t-ping", write=True)
+def t_ping_write(data: Ping) -> Pong:
+    calls.append(data.text)
+    return Pong(echo=data.text, calls=len(calls))
+
+
+def party_with_member(party_name: str, user: str) -> str:
+    """The party PARTY_NAME with USER as its member, created once: the fixtures are committed."""
+    party = frappe.db.get_value("Party", {"party_name": party_name}) or make_party(party_name)
+    if not frappe.db.exists("Party Member", {"user": user, "party": party}):
+        make_member(user, party)
+    frappe.db.commit()  # survives the router's rollbacks
+    return str(party)
+
+
+def make_client(user: str, party: str, scopes: list[str], name: str = "T Client") -> str:
+    """Create the client NAME (replacing it), committed: the router rolls failed calls back."""
+    current = frappe.session.user
+    frappe.set_user("Administrator")
+    try:
+        return _make_client(user, party, scopes, name)
+    finally:
+        frappe.set_user(current)
+
+
+def _make_client(user: str, party: str, scopes: list[str], name: str) -> str:
+    if frappe.db.exists("Integration Client", name):
+        frappe.delete_doc("Integration Client", name, ignore_permissions=True)
+    doc = frappe.get_doc(
+        {
+            "doctype": "Integration Client",
+            "client_name": name,
+            "party": party,
+            "service_user": user,
+            "rate_limit": 1000,
+            "scopes": [{"scope": s} for s in scopes],
+        }
+    )
+    # perm-bypass: test fixtures are created as the system.
+    doc.insert(ignore_permissions=True)
+    frappe.db.commit()  # survives the router's rollbacks
+    return str(doc.name)
+
+
+def call(
+    path: str, *, method: str = "GET", headers: dict[str, str] | None = None, **fields: Any
+) -> tuple[int, Any]:
+    with fake_request(path, {**AUTH, **(headers or {})}, method=method):
+        router.route()
+        response = router.dispatch(**fields)
+    return response.status_code, json.loads(response.get_data())
+
+
+class TestRouter(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.party = party_with_member("Integration Supplier", SERVICE)
+        make_client(SERVICE, cls.party, ["pings:read", "pings:write"])
+
+    def setUp(self) -> None:
+        calls.clear()
+        frappe.set_user(SERVICE)
+
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+        frappe.local.ext_request = None
+
+    def test_be_api_010_an_endpoint_answers_at_its_public_url(self) -> None:
+        status, body = call("/api/ext/v1/@@APP@@/t-ping", text="hi")
+        self.assertEqual((status, body), (200, {"echo": "hi", "calls": 1}))
+        route = integration_routes[(1, "@@APP@@", "t-ping", "GET")]
+        self.assertEqual(route.url, "/api/ext/v1/@@APP@@/t-ping")
+
+    def test_be_api_010_unknown_urls_and_direct_calls_are_not_found(self) -> None:
+        self.assertEqual(call("/api/ext/v1/@@APP@@/nothing")[0], 404)
+        self.assertEqual(call("/api/ext/v2/@@APP@@/t-ping")[0], 404)
+        frappe.local.ext_request = None
+        with fake_request("/api/method/@@APP@@.integration.router.dispatch", AUTH):
+            self.assertEqual(router.dispatch().status_code, 404)
+
+    def test_be_api_011_only_a_client_s_service_account_with_its_key(self) -> None:
+        with patch.object(router, "_authenticated_by_key", return_value=False):
+            self.assertEqual(call("/api/ext/v1/@@APP@@/t-ping", text="x")[0], 403)
+        frappe.set_user("Administrator")
+        status, body = call("/api/ext/v1/@@APP@@/t-ping", text="x")
+        self.assertEqual((status, body["error"]["code"]), (403, "core.forbidden"))
+        self.assertEqual(calls, [])
+
+    def test_be_api_012_scopes_are_granted_explicitly(self) -> None:
+        make_client(SERVICE, self.party, ["pings:read"])
+        try:
+            status, body = call("/api/ext/v1/@@APP@@/t-ping", method="POST", text="x")
+            self.assertEqual(status, 403)
+            self.assertEqual(body["error"]["code"], IntegrationErrors.SCOPE_MISSING.code)
+            self.assertEqual(body["error"]["params"], {"scope": "pings:write"})
+        finally:
+            make_client(SERVICE, self.party, ["pings:read", "pings:write"])
+
+    def test_be_api_013_a_repeated_key_returns_the_first_result(self) -> None:
+        key = {"Idempotency-Key": frappe.generate_hash()}
+        first = call("/api/ext/v1/@@APP@@/t-ping", method="POST", headers=key, text="once")
+        again = call("/api/ext/v1/@@APP@@/t-ping", method="POST", headers=key, text="once")
+        self.assertEqual(first, again)
+        self.assertEqual(calls, ["once"])
+        other = call("/api/ext/v1/@@APP@@/t-ping", method="POST", headers=key, text="other")
+        self.assertEqual(other[1]["error"]["code"], IntegrationErrors.IDEMPOTENCY_KEY_REUSED.code)
+
+    def test_be_api_014_openapi_lists_what_the_scopes_reach(self) -> None:
+        make_client(SERVICE, self.party, ["pings:read"])
+        try:
+            status, doc = call("/api/ext/v1/openapi.json")
+        finally:
+            make_client(SERVICE, self.party, ["pings:read", "pings:write"])
+        self.assertEqual(status, 200)
+        self.assertEqual(list(doc["paths"]["/api/ext/v1/@@APP@@/t-ping"]), ["get"])
+        self.assertIn("Pong", doc["components"]["schemas"])
+
+    def test_sec_aud_001_api_key_use_is_a_security_event(self) -> None:
+        frappe.cache.delete_keys("@@APP@@:integration:key_used:")
+        with patch("@@APP@@.integration.router.service.record") as record:
+            call("/api/ext/v1/@@APP@@/t-ping", text="audited")
+        record.assert_called_once()
+        self.assertEqual(record.call_args.args[0], "api_key_used")
+        self.assertEqual(record.call_args.kwargs["category"], "security")
+
+    def test_validation_errors_are_envelopes(self) -> None:
+        status, body = call("/api/ext/v1/@@APP@@/t-ping")
+        self.assertEqual((status, body["error"]["code"]), (422, "core.validation_failed"))
+
+
+class TestClient(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def test_be_api_011_the_service_account_is_a_member_of_its_party_only(self) -> None:
+        party = make_party("Integration Lonely")
+        make_user(OTHER, website_user=True)
+        with self.assertRaises(AppError) as caught:
+            make_client(OTHER, party, ["pings:read"], name="T Lonely")
+        self.assertEqual(caught.exception.code, IntegrationErrors.SERVICE_USER_PARTY)
+        employee = make_user("integration-employee@example.com")
+        with self.assertRaises(AppError) as caught:
+            make_client(employee, party, ["pings:read"], name="T Employee")
+        self.assertEqual(caught.exception.code, IntegrationErrors.SERVICE_USER_NOT_EXTERNAL)
+
+    def test_be_api_012_scopes_are_checked(self) -> None:
+        party = party_with_member("Integration Scoped", "integration-scoped@example.com")
+        with self.assertRaises(AppError) as caught:
+            make_client("integration-scoped@example.com", party, ["Pings"], name="T Scoped")
+        self.assertEqual(caught.exception.code, IntegrationErrors.SCOPE_INVALID)
+
+
+class TestGuard(IntegrationTestCase):  # type: ignore[misc]  # Frappe is untyped
+    def blocked(self, user: str, path: str, **form: Any) -> bool:
+        frappe.set_user(user)
+        try:
+            with fake_request(path, **form):
+                requests.guard()
+        except Forbidden:
+            return True
+        finally:
+            frappe.set_user("Administrator")
+        return False
+
+    def test_sec_mod_020_service_accounts_reach_only_the_integration_api(self) -> None:
+        party = party_with_member("Integration Guarded", "integration-guarded@example.com")
+        make_client("integration-guarded@example.com", party, ["pings:read"], name="T Guarded")
+        self.assertFalse(self.blocked("integration-guarded@example.com", "/api/ext/v1/x/y"))
+        self.assertTrue(
+            self.blocked(
+                "integration-guarded@example.com", "/api/method/@@APP@@.sdk.test_api.echo"
+            )
+        )
+        # Other external users never reach the integration API.
+        make_user("integration-visitor@example.com", website_user=True)
+        self.assertTrue(self.blocked("integration-visitor@example.com", "/api/ext/v1/x/y"))

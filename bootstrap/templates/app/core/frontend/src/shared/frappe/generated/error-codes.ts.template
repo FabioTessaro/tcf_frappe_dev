@@ -1,4 +1,4 @@
-// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
+// GENERATED — do not edit; source: @@APP@@/account/errors.py, @@APP@@/audit/errors.py, @@APP@@/classification/errors.py, @@APP@@/integration/errors.py, @@APP@@/party/errors.py, @@APP@@/sdk/errors.py; generator: @@APP@@.sdk.errors_export
 
 /** Every error code of this app's catalog (guide 30). */
 export type ErrorCode =
@@ -21,6 +21,12 @@ export type ErrorCode =
   | "core.field.too_short"
   | "core.field.too_small"
   | "core.forbidden"
+  | "core.integration.idempotency_key_invalid"
+  | "core.integration.idempotency_key_reused"
+  | "core.integration.scope_invalid"
+  | "core.integration.scope_missing"
+  | "core.integration.service_user_not_external"
+  | "core.integration.service_user_party"
   | "core.internal"
   | "core.not_found"
   | "core.party.code_immutable"
@@ -58,6 +64,12 @@ export interface ErrorParams {
   "core.field.too_short": { limit: number };
   "core.field.too_small": { limit: number };
   "core.forbidden": Record<string, never>;
+  "core.integration.idempotency_key_invalid": Record<string, never>;
+  "core.integration.idempotency_key_reused": Record<string, never>;
+  "core.integration.scope_invalid": { scope: string };
+  "core.integration.scope_missing": { scope: string };
+  "core.integration.service_user_not_external": Record<string, never>;
+  "core.integration.service_user_party": Record<string, never>;
   "core.internal": Record<string, never>;
   "core.not_found": Record<string, never>;
   "core.party.code_immutable": Record<string, never>;

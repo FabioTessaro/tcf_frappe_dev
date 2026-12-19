@@ -1,18 +1,10 @@
-"""doc_events handlers of the classification scheme (guide 23)."""
+"""doc_events handlers of the classification scheme (guide 23). Changes of levels are audited
+as configuration by `audit/changes.py` (SEC-AUD-001)."""
 
 from frappe.model.document import Document
 
-from @@APP@@.audit import service
 from @@APP@@.sdk import classification
-from @@APP@@.sdk.audit import configuration_change
 
 
-def on_level_update(doc: Document, method: str | None = None) -> None:
+def on_level_change(doc: Document, method: str | None = None) -> None:
     classification.clear_cache()
-    # Classification data is configuration (SEC-AUD-001).
-    configuration_change(doc)
-
-
-def on_level_trash(doc: Document, method: str | None = None) -> None:
-    classification.clear_cache()
-    service.record("deleted", category="configuration", doc=doc)

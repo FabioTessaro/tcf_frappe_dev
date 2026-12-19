@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "autoname": "field:client_name",
+ "creation": "2026-12-19 20:00:00.000000",
+ "description": "An external system that calls the integration API through its service account (guide 204). Changes are audited as configuration.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "client_name",
+  "enabled",
+  "party",
+  "main_column",
+  "service_user",
+  "rate_limit",
+  "scopes_section",
+  "scopes",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "client_name",
+   "fieldtype": "Data",
+   "label": "Client name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "The external system, e.g. the supplier's ERP."
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Link",
+   "options": "Party",
+   "label": "Party",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The party the client acts for (BE-API-011)."
+  },
+  {
+   "fieldname": "main_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "service_user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Service account",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "description": "A Website User, member of this party only, with an API key and secret (BE-API-011)."
+  },
+  {
+   "fieldname": "rate_limit",
+   "fieldtype": "Int",
+   "label": "Requests per minute",
+   "reqd": 1,
+   "default": "300",
+   "non_negative": 1,
+   "description": "The client's own rate limit (SEC-RATE-001, tier integration)."
+  },
+  {
+   "fieldname": "scopes_section",
+   "fieldtype": "Section Break",
+   "label": "Scopes"
+  },
+  {
+   "fieldname": "scopes",
+   "fieldtype": "Table",
+   "options": "Integration Client Scope",
+   "label": "Scopes",
+   "description": "What the client may read or write: <resource>:read or <resource>:write (BE-API-012)."
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-19 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Integration",
+ "name": "Integration Client",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "client_name",
+ "track_changes": 0
+}

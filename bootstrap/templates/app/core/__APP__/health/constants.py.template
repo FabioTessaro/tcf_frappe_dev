@@ -1,0 +1,15 @@
+"""Constants of the health checks (guide 306, SEC-OBS-007)."""
+
+# The path monitors and the deploy smoke test ask; answered only with the site's token.
+HEALTH_PATH = "/api/ext/health"
+HEALTH_HEADER = "X-Health-Token"
+# Site configuration keys: the token (unset: the URL answers 404), and where the web server and
+# socket.io answer when they are not on this host (defaults: this host's bench ports).
+HEALTH_KEY_CONFIG = "health_check_token"
+WEB_URL_CONFIG = "health_web_url"
+SOCKETIO_URL_CONFIG = "health_socketio_url"
+
+# The scheduler and a worker prove they run by writing this key from a job every tick.
+HEARTBEAT_KEY = "@@APP@@:health:heartbeat"
+HEARTBEAT_MAX_AGE_SECONDS = 15 * 60
+PROBE_TIMEOUT_SECONDS = 3

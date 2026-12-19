@@ -1,5 +1,5 @@
 # Tasks of the development environment repository. `just` lists them.
-# Recipe names follow architecture/50-delivery/501-ci.md; the environment's
+# Recipe names follow guide chapter 501 (platform/guide/); the environment's
 # lifecycle stays in ./install.sh, ./setup.sh, ./initialize.sh, ./teardown.sh.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -27,14 +27,6 @@ lint:
 # Secret scan of the whole git history
 scan:
     gitleaks git --redact --no-banner .
-
-# Architecture guide: rule IDs unique and defined, links valid
-check-guide:
-    python3 architecture/tools/check_guide.py
-
-# Build the architecture guide as PDF and EPUB (needs Docker: run it on the host)
-book:
-    architecture/book/build.sh
 
 # The core app this environment develops (CORE_APP in .env), empty when there is none
 _core_dir:

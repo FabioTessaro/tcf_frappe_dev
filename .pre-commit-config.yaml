@@ -5,7 +5,7 @@
 # share .git, so don't use a bare `pre-commit install` (`just setup` is fine).
 # Run everything by hand:
 #   pre-commit run --all-files
-# Tools: architecture/50-delivery/504-toolchain.md
+# Tools: guide chapter 504 (platform/guide/50-delivery/504-toolchain.md)
 exclude: '(^|/)node_modules(/|$)'
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
@@ -79,10 +79,3 @@ repos:
         entry: lychee --offline --no-progress --include-fragments
         language: system
         types: [markdown]
-      # Architecture guide: rule IDs unique and defined, links valid (FND-READ-001)
-      - id: guide-consistency
-        name: architecture guide consistency
-        entry: python3 architecture/tools/check_guide.py
-        language: system
-        pass_filenames: false
-        files: ^(architecture/.*\.md|README\.md|architecture/tools/check_guide\.py)$

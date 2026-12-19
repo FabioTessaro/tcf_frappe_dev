@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Changes to the guide follow its [governance rules](https://github.com/FabioTessaro/tcf_frappe_dev/blob/main/architecture/00-foundations/02-governance.md):
+        Changes to the guide follow its [governance rules](https://github.com/@@OWNER@@/@@REPO_NAME@@/blob/main/guide/00-foundations/02-governance.md):
         a proposal becomes an ADR in `docs/adr/` and is applied to the guide in the same change (FND-GOV-010).
         A MUST rule cannot be waived by an ADR; if it is wrong, propose changing it here (FND-GOV-005).
   - type: dropdown
@@ -26,7 +26,7 @@ body:
     attributes:
       label: Rules and chapters concerned
       description: Rule IDs and chapter files.
-      placeholder: "BE-SRCH-038, architecture/20-backend/210-search.md"
+      placeholder: "BE-SRCH-038, guide/20-backend/210-search.md"
     validations:
       required: true
   - type: textarea

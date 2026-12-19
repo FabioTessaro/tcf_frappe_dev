@@ -8,9 +8,11 @@
 #   repository exists on GitHub clones it into ./platform
 #   neither                    scaffolds it in ./platform from
 #                              bootstrap/templates/platform (current tool
-#                              versions and image digests, pinned), creates the
-#                              GitHub repository, pushes, and applies the
-#                              repository settings the GitHub plan allows
+#                              versions and image digests, pinned) with the
+#                              architecture guide of the newest guide-vX.Y.Z
+#                              tag of GUIDE_URL in guide/, creates the GitHub
+#                              repository, pushes, and applies the repository
+#                              settings the GitHub plan allows
 # Then, in every case: PLATFORM_URL is saved in .env, the git hooks are
 # installed and ./platform is added to the VS Code workspace.
 #
@@ -19,7 +21,9 @@
 #                    PLATFORM_REPO (default platform), PLATFORM_VISIBILITY (private|public),
 #                    PLATFORM_LICENSE (proprietary|mit|apache-2.0|agpl-3.0|
 #                    gpl-3.0), PLATFORM_COPYRIGHT, FRAPPE_VERSION (a tag),
-#                    PLATFORM_TEAM (solo|team: required approvals 0 or 1).
+#                    PLATFORM_TEAM (solo|team: required approvals 0 or 1),
+#                    GUIDE_URL (git repository the guide comes from; default
+#                    GUIDE_UPSTREAM_URL of bootstrap/settings.conf).
 #                    See bootstrap/templates/new-platform.answers.example.conf
 #   --dir DIR        checkout folder (default: ./platform)
 #   --no-push        scaffold and commit locally only: no GitHub calls (tests)
@@ -197,9 +201,16 @@ if [[ "$SCAFFOLD" == true ]]; then
   [[ "$FRAPPE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || ui_die "FRAPPE_VERSION must be a release tag like v16.2.0 (got '$FRAPPE_TAG')."
   FRAPPE_MAJOR=$(version_major "$FRAPPE_TAG")
 
+  # The architecture guide: guide/ of the newest release tag of its upstream
+  # (FND-GOV-006). The new repository then holds and releases its own copy.
+  GUIDE_URL="${ANS[GUIDE_URL]:-$GUIDE_UPSTREAM_URL}"
+  GUIDE_TAG=$(latest_guide_tag "$GUIDE_URL") \
+    || ui_die "No guide-vX.Y.Z tag found in $GUIDE_URL." "Check GUIDE_URL (answers) or GUIDE_UPSTREAM_URL (bootstrap/settings.conf), and that you can read it."
+  GUIDE_VER="${GUIDE_TAG#guide-v}"
+
   [[ -n "$VISIBILITY" ]] && ui_kv "Visibility" "$VISIBILITY"
   ui_kv "Licence" "$(license_name "$LICENSE_KEY") — $HOLDER"
-  ui_kv "Frappe" "$FRAPPE_TAG"; ui_kv "Guide" "$(guide_version)"
+  ui_kv "Frappe" "$FRAPPE_TAG"; ui_kv "Guide" "$GUIDE_VER ($GUIDE_TAG of $GUIDE_URL)"
   if [[ "$ASSUME_YES" == false && "$UI_TTY_IN" == true ]]; then
     msg="Create $SLUG"; [[ "$NO_PUSH" == true ]] && msg="Scaffold $SLUG locally (no push)"
     ui_confirm "$msg?" y || { ui_info "Nothing done."; exit 0; }
@@ -227,12 +238,18 @@ if [[ "$SCAFFOLD" == true ]]; then
     resolve_into "$f" MYPY_VERSION resolve_pypi mypy || return 1
     resolve_into "$f" PYDANTIC_VERSION resolve_pypi pydantic || return 1
     resolve_into "$f" IMPORT_LINTER_VERSION resolve_pypi import-linter || return 1
+    resolve_into "$f" MKDOCS_VERSION resolve_pypi mkdocs || return 1
+    resolve_into "$f" MKDOCS_MATERIAL_VERSION resolve_pypi mkdocs-material || return 1
     resolve_into "$f" MARKDOWNLINT_VERSION resolve_npm markdownlint-cli2 || return 1
     resolve_into "$f" RENOVATE_VERSION resolve_npm renovate || return 1
     resolve_into "$f" CHECKOUT_TAG resolve_gh_release actions/checkout "" || return 1
+    resolve_into "$f" UPLOAD_PAGES_TAG resolve_gh_release actions/upload-pages-artifact "" || return 1
+    resolve_into "$f" DEPLOY_PAGES_TAG resolve_gh_release actions/deploy-pages "" || return 1
     # shellcheck disable=SC1090
     source "$f" || return 1
     resolve_into "$f" CHECKOUT_SHA resolve_tag_commit https://github.com/actions/checkout "$CHECKOUT_TAG" || return 1
+    resolve_into "$f" UPLOAD_PAGES_SHA resolve_tag_commit https://github.com/actions/upload-pages-artifact "$UPLOAD_PAGES_TAG" || return 1
+    resolve_into "$f" DEPLOY_PAGES_SHA resolve_tag_commit https://github.com/actions/deploy-pages "$DEPLOY_PAGES_TAG" || return 1
     resolve_into "$f" BENCH_IMAGE resolve_digest frappe/bench:latest || return 1
     resolve_into "$f" BUILD_IMAGE resolve_digest "frappe/build:version-$FRAPPE_MAJOR" || return 1
     resolve_into "$f" BASE_IMAGE resolve_digest "frappe/base:version-$FRAPPE_MAJOR" || return 1
@@ -260,7 +277,7 @@ if [[ "$SCAFFOLD" == true ]]; then
   fi
   mkdir -p "$PLATFORM_DIR"
   vals=(
-    "OWNER=$OWNER" "REPO_NAME=$REPO" "OWNER_LC=${OWNER,,}" "REPO_LC=${REPO,,}" "GUIDE_VERSION=$(guide_version)" "TODAY=$(date +%F)"
+    "OWNER=$OWNER" "REPO_NAME=$REPO" "OWNER_LC=${OWNER,,}" "REPO_LC=${REPO,,}" "GUIDE_VERSION=$GUIDE_VER" "TODAY=$(date +%F)"
     "LICENSE_NAME=$(license_name "$LICENSE_KEY")" "FRAPPE_VERSION=$FRAPPE_TAG" "CI_TAG=pending"
   )
   for k in "${!V[@]}"; do vals+=("$k=${V[$k]}"); done
@@ -277,11 +294,19 @@ if [[ "$SCAFFOLD" == true ]]; then
     chmod 755 tools/lock.py tools/contracts.py tools/upstream_vulns.py tools/add_app.py
   }
   ui_run "Rendering bootstrap/templates/platform" -- _scaffold || ui_die "Scaffolding failed."
+  _seed_guide() {
+    local tmp; tmp=$(mktemp -d "$STATE_TMP_DIR/guide.XXXXXX") || return 1
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$GUIDE_TAG" "$GUIDE_URL" "$tmp/src" || return 1
+    [[ -f "$tmp/src/guide/README.md" ]] || { echo "$GUIDE_URL has no guide/README.md at $GUIDE_TAG" >&2; return 1; }
+    cp -R "$tmp/src/guide" "$PLATFORM_DIR/guide" && rm -rf "$tmp"
+  }
+  ui_run "Copying the guide ($GUIDE_TAG of $GUIDE_URL)" -- _seed_guide || ui_die "Copying the guide failed." "See the log."
   ui_run "Writing the licence ($(license_name "$LICENSE_KEY"))" -- \
     license_write "$LICENSE_KEY" "$HOLDER" "$(date +%Y)" "$PLATFORM_DIR/LICENSE" || ui_die "Writing LICENSE failed."
   _commit() {
     cd "$PLATFORM_DIR" && git init -q -b main && git add -A \
-      && git -c commit.gpgsign=false commit -q --no-verify -m "chore: scaffold $REPO (guide $(guide_version))"
+      && git -c commit.gpgsign=false commit -q --no-verify \
+        -m "chore: scaffold $REPO (guide $GUIDE_VER)" -m "guide/ is $GUIDE_TAG of $GUIDE_URL; its history and earlier ADRs are there."
   }
   ui_run "Creating the first commit" -- _commit || ui_die "git commit failed."
   ui_ok "Scaffolded $(git -C "$PLATFORM_DIR" ls-files | wc -l) files in ${PLATFORM_DIR#"$REPO_ROOT"/}"
@@ -361,6 +386,12 @@ if [[ "$NO_PUSH" == false ]]; then
   TEAM_KEY=PLATFORM_TEAM; ask_team_mode "$( [[ "$CREATED" == true ]] || gh_ruleset_approvals "$SLUG")"
   approvals=0; [[ "$TEAM_MODE" == team ]] && approvals=1
   gh_apply_repo_settings "$SLUG" "$approvals" ci-image checks
+  # The guide's website: GitHub Pages built by the CD · Guide workflow (free
+  # plans: public repositories only).
+  if gh api "repos/$SLUG/pages" --silent >/dev/null 2>&1; then ui_ok "GitHub Pages is enabled"
+  elif gh api -X POST "repos/$SLUG/pages" -f build_type=workflow --silent >/dev/null 2>&1; then ui_ok "GitHub Pages enabled (source: GitHub Actions)"
+  else ui_warn "Couldn't enable GitHub Pages (the plan may not allow it for this repository)." "The guide's website isn't published until Settings › Pages › Source is GitHub Actions."
+  fi
 fi
 
 # =============================================================================

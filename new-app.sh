@@ -128,6 +128,9 @@ ui_kv "Platform" "$PLATFORM_OWNER/$PLATFORM_REPO at ${PLATFORM_REF:0:12} (origin
 pdocker=$(git -C "$PLATFORM_DIR" show "$PLATFORM_REF:ci-image/Dockerfile" 2>/dev/null) || ui_die "No ci-image/Dockerfile at $PLATFORM_REF in ./platform."
 MYPY_VERSION=$(sed -n 's/^ARG MYPY_VERSION=//p' <<<"$pdocker"); IMPORT_LINTER_VERSION=$(sed -n 's/^ARG IMPORT_LINTER_VERSION=//p' <<<"$pdocker")
 [[ -n "$MYPY_VERSION" && -n "$IMPORT_LINTER_VERSION" ]] || ui_die "The CI image of the platform does not pin mypy and import-linter."
+# The guide the new app targets: the platform's, at the same commit.
+GUIDE_VER=$(guide_version "$PLATFORM_REF")
+[[ -n "$GUIDE_VER" ]] || ui_die "No guide/README.md at $PLATFORM_REF in ./platform." "Update ./platform: the guide lives there (guide/) since guide 2.3.0."
 
 # =============================================================================
 ui_section "App"
@@ -255,7 +258,7 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
   ui_kv "Licence" "$(license_name "$LICENSE_KEY") — $HOLDER"
   if [[ "$KIND" == core ]]; then ui_kv "Core sdk" "$CORE_SDK_VERSION (provided)"
   else ui_kv "Requires" "$CORE ${REQUIRED[*]} · core sdk $CORE_SDK_RANGE"; fi
-  ui_kv "Guide" "$(guide_version)"
+  ui_kv "Guide" "$GUIDE_VER"
   if [[ "$ASSUME_YES" == false && "$UI_TTY_IN" == true ]]; then
     msg="Create $SLUG"; [[ "$NO_PUSH" == true ]] && msg="Scaffold $APP locally (no push)"
     ui_confirm "$msg?" y || { ui_info "Nothing done."; exit 0; }
@@ -278,7 +281,7 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
     "CORE_SDK_VERSION=$CORE_SDK_VERSION" "CORE_SDK_RANGE=$CORE_SDK_RANGE"
     "REQUIRED_APPS_PY=$py_required" "REQUIRED_APPS_LIST=${REQUIRED[*]}"
     "PUBLISHER=$HOLDER" "LICENSE_NAME=$(license_name "$LICENSE_KEY")" "LICENSE_SPDX=$(license_spdx "$LICENSE_KEY")"
-    "GUIDE_VERSION=$(guide_version)" "TODAY=$(date +%F)"
+    "GUIDE_VERSION=$GUIDE_VER" "TODAY=$(date +%F)"
     "MYPY_VERSION=$MYPY_VERSION" "IMPORT_LINTER_VERSION=$IMPORT_LINTER_VERSION"
     "YEAR=$(date +%Y)" "POT_DATE=$(date -u '+%Y-%m-%d %H:%M+0000')" "BABEL_VERSION=$BABEL_VERSION"
     "IS_CORE=$([[ $KIND == core ]] && echo true || echo false)"
@@ -328,7 +331,7 @@ for n in ast.parse(open(sys.argv[1]).read()).body:
   fi
   _commit() {
     cd "$DIR" && git init -q -b main && git add -A \
-      && git -c commit.gpgsign=false commit -q --no-verify -m "chore: scaffold $APP (guide $(guide_version))"
+      && git -c commit.gpgsign=false commit -q --no-verify -m "chore: scaffold $APP (guide $GUIDE_VER)"
   }
   ui_run "Creating the first commit" -- _commit || ui_die "git commit failed."
   ui_ok "Scaffolded $(git -C "$DIR" ls-files | wc -l) files in ${DIR#"$REPO_ROOT"/}"

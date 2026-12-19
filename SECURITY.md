@@ -3,7 +3,7 @@
 This repository holds the **development environment** of the platform: scripts
 that prepare a host, configure and start Docker containers, and provision a
 Frappe bench. It contains no application code and produces no release
-artifacts (see the [architecture guide](architecture/README.md), rule
+artifacts (see the [architecture guide](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/README.md), rule
 `SEC-VULN-010`).
 
 ## Supported versions

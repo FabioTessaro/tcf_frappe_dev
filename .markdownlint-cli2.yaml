@@ -13,5 +13,4 @@ ignores:
   - "frappe-bench/**"
   - "logs/**"
   - ".state/**"
-  - "architecture/book/dist/**"
   - "**/node_modules/**"

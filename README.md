@@ -12,8 +12,11 @@ app source code lives in its own repositories; the scripts clone it into
 ## Architecture
 
 The platform architecture is defined by the
-**[Platform Architecture Guide](./architecture/README.md)**, the authoritative
-source of truth for every app built on this environment. It covers:
+**[Platform Architecture Guide](https://fabiotessaro.github.io/tcf_platform/)**, the
+authoritative source of truth for every app built on this environment. It lives
+in the [platform repository](https://github.com/FabioTessaro/tcf_platform) under
+`guide/`, so in `platform/guide/` of your checkout once `./new-platform.sh` has
+run, and is published as a website. It covers:
 
 - the system and its app kinds (core app, feature apps, public website app) and
   the dependency rules between them
@@ -25,12 +28,13 @@ source of truth for every app built on this environment. It covers:
 - the compliance framework for the targeted norms
 - playbooks for common changes
 
-Start with [How to read this guide](./architecture/00-foundations/00-how-to-read.md).
+Start with [How to read this guide](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/00-foundations/00-how-to-read.md).
 AI agents must follow the rules in the guide's
-[Read this first](./architecture/README.md#read-this-first-humans-and-ai-agents)
+[Read this first](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/README.md#read-this-first-humans-and-ai-agents)
 section. The guide can also be built as a PDF and an EPUB (for Kindle) with
-`architecture/book/build.sh`; see
-[Book version](./architecture/README.md#book-version-pdf-and-epub).
+`just book` in `platform/`; see
+[Book version](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/README.md#book-version-pdf-and-epub).
+Changes to the guide are pull requests on the platform repository.
 
 The scripts here provision the development environment. They don't generate
 the application itself.
@@ -213,7 +217,8 @@ to delete the other builds.
 ### `new-platform.sh` — the platform repository
 
 The platform repository (guide chapter 500: `platform.lock`, CI image, shared
-tool configuration, reusable CI workflow, production image) lives in its own
+tool configuration, reusable CI workflow, production image, the architecture
+guide and its website) lives in its own
 GitHub repository and is checked out in `./platform`, next to the bench, and
 added to the VS Code workspace.
 
@@ -221,7 +226,7 @@ added to the VS Code workspace.
 |---|---|
 | `./platform` is a checkout of it | checks its origin |
 | the repository exists on GitHub | clones it into `./platform` |
-| neither | scaffolds it from `bootstrap/templates/platform` with the current tool versions and image digests pinned, creates the GitHub repository (visibility and licence asked), pushes, and applies the settings your GitHub plan allows (ruleset on `main`, private vulnerability reporting, `staging` / `production` environments, Actions access for your other repositories) |
+| neither | scaffolds it from `bootstrap/templates/platform` with the current tool versions and image digests pinned and the guide (`guide/`) of the newest `guide-vX.Y.Z` tag of `GUIDE_URL` (answers file; default `GUIDE_UPSTREAM_URL` in `bootstrap/settings.conf`), creates the GitHub repository (visibility and licence asked), pushes, and applies the settings your GitHub plan allows (ruleset on `main`, private vulnerability reporting, `staging` / `production` environments, Actions access for your other repositories, GitHub Pages for the guide's website) |
 
 Then `PLATFORM_URL` goes into `.env` (`./initialize.sh` clones it on a new
 machine; `./teardown.sh --platform` or `--all` deletes it, after checking for
@@ -397,7 +402,6 @@ its own hook environments (`~/.cache/pre-commit`). If a bare
 | ruff | Python lint (incl. security rules) and format, settings in `ruff.toml` |
 | markdownlint-cli2 | Markdown style, settings in `.markdownlint-cli2.yaml` |
 | lychee | links between Markdown files and to their headings (offline) |
-| guide consistency | architecture guide: rule IDs unique and defined, links valid |
 
 Run every check by hand with `pre-commit run --all-files` (or `just lint`).
 
@@ -413,8 +417,6 @@ installed on the host by `./install.sh` and in the container by
 | `just fmt` | formats Python and fixes whitespace and end of files |
 | `just lint` | every git-hook check on every file |
 | `just scan` | secret scan of the whole git history |
-| `just check-guide` | architecture guide: rule IDs and links |
-| `just book` | builds the guide as PDF and EPUB (host only: needs Docker) |
 | `just ci` | `lint` + `scan` |
 
 Decisions about this repository are recorded in [`docs/adr/`](docs/adr/README.md);
@@ -449,7 +451,7 @@ The scripts' logs above are separate from the bench's. Inside the container:
 | Desk → Audit Event | the audit trail (Auditor role, or Administrator) |
 
 How they work, who writes them and how production differs:
-[architecture/90-appendices/logging-explained.md](architecture/90-appendices/logging-explained.md).
+[guide/90-appendices/logging-explained.md](https://github.com/FabioTessaro/tcf_platform/blob/main/guide/90-appendices/logging-explained.md).
 
 - **Reset links without a mail server.** On a site in developer mode with no
   outgoing Email Account, password-reset links go to
@@ -505,14 +507,13 @@ How they work, who writes them and how production differs:
 ├── teardown.sh                # stop & clean
 ├── new-platform.sh            # create or check out the platform repository
 ├── new-app.sh                 # create or check out an app (core, foundation, feature)
-├── platform/                  # its checkout (own git repository, gitignored)
+├── platform/                  # its checkout (own git repository, gitignored), with the guide in platform/guide/
 ├── bootstrap/
 │   ├── settings.conf          # script-level settings
 │   ├── lib/                   # shared code: ui, log, common, apps, project, vscode, tools, scaffold, render.py
 │   ├── container/
 │   │   └── provision.sh       # runs inside the frappe container, step by step
 │   └── templates/             # every generated file starts here
-├── architecture/              # Platform Architecture Guide (authoritative)
 ├── docs/adr/                  # decisions about this repository (ADRs)
 ├── justfile                   # common tasks (see Common tasks)
 ├── SECURITY.md                # how to report a vulnerability

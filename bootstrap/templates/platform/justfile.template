@@ -19,6 +19,9 @@ platform_image := "ghcr.io/" + image_owner + "/@@REPO_LC@@"
 lock := "platform.lock"
 in_ci_image := env("FRAPPE_CI_IMAGE", "")
 cache_volume := "platform-ci-cache"
+# The guide's website tools, at the versions the CI image pins.
+mkdocs_version := `sed -n 's/^ARG MKDOCS_VERSION=//p' ci-image/Dockerfile`
+mkdocs_material_version := `sed -n 's/^ARG MKDOCS_MATERIAL_VERSION=//p' ci-image/Dockerfile`
 
 # List the recipes
 default:
@@ -117,6 +120,25 @@ ci: (_in "_ci")
 # Add an app to platform.lock for the first time and open the pull request
 add-app app version *flags:
     python3 tools/add_app.py {{ lock }} {{ owner }} {{ quote(app) }} {{ quote(version) }} {{ flags }}
+
+# --- the architecture guide (guide/) ------------------------------------------
+
+# Rule IDs defined once, every referenced ID defined, relative links resolve
+check-guide: (_in "_check-guide")
+
+# Build the guide's website into dist/site (MkDocs, strict)
+docs: (_in "_docs")
+
+# Serve the guide's website with live reload on http://localhost:8000 (host)
+docs-serve:
+    NO_MKDOCS_2_WARNING=1 uvx --with "mkdocs-material=={{ mkdocs_material_version }}" "mkdocs=={{ mkdocs_version }}" serve
+
+# Build the guide as a PDF and an EPUB into guide/book/dist (host: needs Docker and python3)
+book:
+    guide/book/build.sh
+
+# Tag the guide version of guide/README.md as guide-vX.Y.Z unless it is tagged (CI, on main)
+tag-guide: (_in "_tag-guide")
 
 # --- level 2: the platform -----------------------------------------------------
 
@@ -266,7 +288,32 @@ _scan:
     trivy fs --quiet --exit-code 1 --scanners vuln,license --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs .cache .
 
 [private]
-_ci: _lint _check-config _check-lock _typecheck _check-generated _api-diff _test-unit _scan
+_check-guide:
+    python3 guide/tools/check_guide.py
+
+[private]
+_docs:
+    NO_MKDOCS_2_WARNING=1 mkdocs build --strict --quiet
+    @echo "dist/site"
+
+[private]
+_tag-guide:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version=$(sed -n 's/.*\*\*Guide version:\*\* \([0-9.]*\).*/\1/p' guide/README.md | head -n 1)
+    [[ -n "$version" ]] || { echo "no guide version in guide/README.md" >&2; exit 1; }
+    tag="guide-v$version"
+    git fetch -q --tags origin 2>/dev/null || true
+    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "$tag already exists"; exit 0; fi
+    # FND-GOV-006: every released guide version is tagged, on the commit that released it.
+    git -c user.name="${GIT_AUTHOR_NAME:-github-actions[bot]}" \
+        -c user.email="${GIT_AUTHOR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
+        tag -a "$tag" -m "Platform Architecture Guide $version"
+    git push -q origin "refs/tags/$tag"
+    echo "tagged $tag on $(git rev-parse --short HEAD)"
+
+[private]
+_ci: _lint _check-guide _docs _check-config _check-lock _typecheck _check-generated _api-diff _test-unit _scan
 
 [private]
 _check-lock-remote:

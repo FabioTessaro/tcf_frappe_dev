@@ -42,6 +42,10 @@ ARG MYPY_VERSION=@@MYPY_VERSION@@
 ARG PYDANTIC_VERSION=@@PYDANTIC_VERSION@@
 # renovate: datasource=pypi depName=import-linter
 ARG IMPORT_LINTER_VERSION=@@IMPORT_LINTER_VERSION@@
+# renovate: datasource=pypi depName=mkdocs
+ARG MKDOCS_VERSION=@@MKDOCS_VERSION@@
+# renovate: datasource=pypi depName=mkdocs-material
+ARG MKDOCS_MATERIAL_VERSION=@@MKDOCS_MATERIAL_VERSION@@
 # renovate: datasource=npm depName=markdownlint-cli2
 ARG MARKDOWNLINT_VERSION=@@MARKDOWNLINT_VERSION@@
 
@@ -77,11 +81,13 @@ RUN set -eux; \
     install -m 755 just gitleaks lychee hadolint trivy syft cosign git-cliff uv uvx shellcheck docker /usr/local/bin/; \
     cd /; rm -rf "$tmp"
 
-# Python tools, one isolated environment each (mypy with the pydantic plugin).
+# Python tools, one isolated environment each (mypy with the pydantic plugin,
+# MkDocs with the Material theme for the guide's website).
 ENV UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin
 RUN uv tool install "pre-commit==${PRE_COMMIT_VERSION}" \
  && uv tool install "mypy==${MYPY_VERSION}" --with "pydantic==${PYDANTIC_VERSION}" \
- && uv tool install "import-linter==${IMPORT_LINTER_VERSION}"
+ && uv tool install "import-linter==${IMPORT_LINTER_VERSION}" \
+ && uv tool install "mkdocs==${MKDOCS_VERSION}" --with "mkdocs-material==${MKDOCS_MATERIAL_VERSION}"
 
 # CI checkouts belong to another user than the job.
 RUN git config --system --add safe.directory '*'

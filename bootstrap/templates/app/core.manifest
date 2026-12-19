@@ -33,7 +33,7 @@ adapt renovate.json common/renovate.json.template 6fe87ef39a47
 # The API contract api-diff compares (BE-API-032), of the framework's endpoints only.
 adapt contracts.json core/contracts.json.template 0233446e960f
 adapt package.json core/package.json.template 1159594465f6
-adapt docs/conformance.md common/docs/conformance.md.template 44af318073d4
+adapt docs/conformance.md common/docs/conformance.md.template b0088c065515
 adapt docs/adr/README.md common/docs/adr/README.md.template 24887b306aeb
 adapt docs/adr/0001-pre-production-inactive-steps.md common/docs/adr/0001-pre-production-inactive-steps.md.template 881537b67cd0
 adapt docs/adr/0002-recipes-run-in-place.md common/docs/adr/0002-recipes-run-in-place.md.template 0d1fc0bcfbe7

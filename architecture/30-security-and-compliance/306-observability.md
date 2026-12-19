@@ -12,6 +12,12 @@
 - `SEC-OBS-004` Unexpected errors (`core.internal`) MUST be recorded in Frappe's Error Log with the
   trace_id, and the trace_id shown to the user so support can find them.
 - `SEC-OBS-005` Logs MUST NOT contain secrets or personal data beyond identifiers ([SEC-PRIV-003](305-privacy.md)).
+  One exception: on a site in developer mode with no outgoing email account, core MAY write
+  password-reset links to its own development log, `logs/<core-app>.auth.dev_links.log`, so a
+  developer can follow the reset flow without a mail server
+  ([FE-SHELL-010](../10-frontend/102-shell-and-routing.md)). Nothing is written there on any
+  other site, and that file MUST NOT be shipped to the central store (SEC-OBS-006) or copied out
+  of the development environment.
 - `SEC-OBS-006` Logs are retained per the `operational_logs` retention class (default 12 months)
   and shipped to a central, self-hosted store when one exists (reference stack in
   [90-appendices/reference-deployment](../90-appendices/reference-deployment.md)).

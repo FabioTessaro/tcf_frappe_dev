@@ -48,6 +48,8 @@ BENCH="$WS/frappe-bench"
 RECORD="$BENCH/.frappe-dev"
 TEMPLATES="$WS/bootstrap/templates"
 RENDER="$WS/bootstrap/lib/render.py"
+# This script, by its full path: steps re-run it after changing directory.
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 export PATH="$HOME/.local/bin:$PATH"
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o StrictHostKeyChecking=accept-new}"
@@ -338,7 +340,7 @@ bench-rebuild)
   cd "$WS" || exit 1
   step "deleting frappe-bench"
   rm -rf "$BENCH"
-  exec bash "$0" bench-init
+  exec bash "$SELF" bench-init
   ;;
 
 # -----------------------------------------------------------------------------
@@ -443,7 +445,7 @@ site-ensure)
     record_set adminpw "$site" "$(printf '%s' "${E[ADMIN_PASSWORD]}" | sha256sum | cut -c1-16)"
   fi
   record_set site "$site" "$kind"
-  exec bash "$0" site-config "$site" "$kind"
+  exec bash "$SELF" site-config "$site" "$kind"
   ;;
 
 site-config)
@@ -623,5 +625,5 @@ finalize)
   ;;
 
 *)
-  sed -n '2,43p' "$0"; exit 2 ;;
+  sed -n '2,43p' "$SELF"; exit 2 ;;
 esac

@@ -14,9 +14,9 @@ At most one provider serves a capability (DOM-CAP-004): with several installed, 
 names the one to use; without that choice the site check fails (`check_providers`, run after
 every migrate) and so does every lookup.
 
-A provider MAY have `available() -> bool`: when it answers False (a provider whose service is
-not configured on this site), the fallback serves the capability as if no provider were
-installed.
+A provider MAY have `available() -> bool` (DOM-CAP-021): when it answers False (a provider
+whose service is not configured on this site), the fallback serves the capability as if no
+provider were installed.
 """
 
 from __future__ import annotations
